@@ -38,6 +38,7 @@ import com.medreminder.app.ui.record.RecordScreen
 import com.medreminder.app.ui.stub.StubScreen
 import com.medreminder.app.ui.theme.AppTheme
 import com.medreminder.app.ui.today.TodayScreen
+import com.medreminder.app.update.UpdateWorker
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
@@ -59,11 +60,20 @@ object Routes {
 }
 
 class MainActivity : ComponentActivity() {
+    /** Set when opened from the "update available" notification: Today -> Settings, and check right away. */
+    private val openUpdates = androidx.compose.runtime.mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         debugSeed()
-        setContent { AppTheme { AppRoot() } }
+        openUpdates.value = intent.getBooleanExtra(UpdateWorker.EXTRA_OPEN_UPDATES, false) && savedInstanceState == null
+        setContent { AppTheme { AppRoot(openUpdates.value, onUpdatesOpened = { openUpdates.value = false }) } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(UpdateWorker.EXTRA_OPEN_UPDATES, false)) openUpdates.value = true
     }
 
     /** Debug only: `adb shell am start -n com.medreminder.app/.MainActivity --ei seed_alarm_in 2` adds a dose N minutes from now. */
@@ -80,7 +90,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AppRoot() {
+private fun AppRoot(openUpdates: Boolean, onUpdatesOpened: () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val tab = Routes.tabOf(entry?.destination?.route)
@@ -94,6 +104,10 @@ private fun AppRoot() {
         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
+    }
+
+    LaunchedEffect(openUpdates, settings?.onboarded) {
+        if (openUpdates && settings?.onboarded == true) { nav.navigate("${Routes.SETTINGS}?check=true") { launchSingleTop = true }; onUpdatesOpened() }
     }
 
     Column(Modifier.fillMaxSize().background(AppTheme.colors.bg)) {
@@ -112,7 +126,10 @@ private fun AppRoot() {
                 CareScreen(onOpenMeds = { goTab(Tab.Meds) }, onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                     onSwitched = { nav.navigate(Routes.TODAY) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true } })
             }
-            composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }) }
+            composable("${Routes.SETTINGS}?check={check}", arguments = listOf(androidx.navigation.navArgument("check") {
+                type = androidx.navigation.NavType.BoolType; defaultValue = false })) { e ->
+                SettingsScreen(onBack = { nav.popBackStack() }, checkUpdatesOnOpen = e.arguments?.getBoolean("check") == true)
+            }
             composable(Routes.ADD) { AddMedicationScreen(onDone = { nav.popBackStack() }) }
             composable(Routes.MEDS) { MedicinesScreen(onOpen = { nav.navigate(Routes.med(it)) }, onAdd = { nav.navigate(Routes.ADD) }) }
             composable(Routes.MED) { e -> val id = e.arguments?.getString("id")!!; MedicationDetailScreen(id, onBack = { nav.popBackStack() }, onEdit = { nav.navigate(Routes.edit(id)) }) }

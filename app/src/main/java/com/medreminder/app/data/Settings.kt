@@ -24,6 +24,8 @@ data class AppSettings(
     val reminderStyle: String = "full",   // full = full-screen alarm; small = notification only, one chime
     val maxRounds: Int = 3,               // unanswered rounds before a dose is recorded as missed
     val meals: List<String> = listOf("08:00", "13:00", "20:00"), // breakfast, lunch, dinner (for "after a meal")
+    val autoUpdate: Boolean = true,       // daily check of the GitHub releases for a newer version
+    val notifiedVersion: String? = null,  // last version we posted an update notification for
 )
 
 /** Small key-value settings (S19) and the active profile. Not worth a table. */
@@ -39,11 +41,14 @@ class SettingsStore(private val context: Context) {
         val style = stringPreferencesKey("reminder_style")
         val rounds = intPreferencesKey("max_rounds")
         val meals = stringPreferencesKey("meal_times")
+        val autoUpdate = booleanPreferencesKey("auto_update")
+        val notified = stringPreferencesKey("notified_version")
     }
 
     val flow: Flow<AppSettings> = context.store.data.map { p ->
         AppSettings(p[K.profile], p[K.ringtone], p[K.vibrate] ?: true, p[K.ring] ?: 2, p[K.hide] ?: false, p[K.onboarded] ?: false,
-            p[K.sound] ?: true, p[K.style] ?: "full", p[K.rounds] ?: 3, p[K.meals]?.split(",") ?: AppSettings().meals)
+            p[K.sound] ?: true, p[K.style] ?: "full", p[K.rounds] ?: 3, p[K.meals]?.split(",") ?: AppSettings().meals,
+            p[K.autoUpdate] ?: true, p[K.notified])
     }
 
     suspend fun current(): AppSettings = flow.first()
@@ -62,5 +67,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setReminderStyle(v: String) = set(K.style, v)
     suspend fun setMaxRounds(n: Int) = set(K.rounds, n)
     suspend fun setMeals(m: List<String>) = set(K.meals, m.joinToString(","))
+    suspend fun setAutoUpdate(on: Boolean) = set(K.autoUpdate, on)
+    suspend fun setNotifiedVersion(v: String) = set(K.notified, v)
     suspend fun clear() = context.store.edit { it.clear() }
 }

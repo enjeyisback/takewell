@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only generated reports are shareable; nothing else in the app is exposed. -->
+<!-- Only generated reports (to share) and a downloaded update APK (for the installer) are exposed. -->
 <paths>
     <cache-path name="reports" path="reports/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

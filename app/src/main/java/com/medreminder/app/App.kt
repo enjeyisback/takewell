@@ -51,6 +51,7 @@ class App : Application() {
         container = AppContainer(this)
         AlarmService.createChannel(this)
         DailyWorker.schedule(this)
+        com.medreminder.app.update.UpdateWorker.schedule(this)
         // Safety net on every process start: top up the dose window and re-arm.
         container.scope.launch {
             container.repo.ensureSelf()

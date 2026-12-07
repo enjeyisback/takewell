@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 /** S19 Settings. Values live in DataStore; the ringing service reads them each time it starts. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, checkUpdatesOnOpen: Boolean = false) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val store = app.container.settings
@@ -151,6 +151,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                 SettingsRow(stringResource(R.string.perm_miui_autostart_title), SettingsRowKind.Navigation, onClick = { OemPermissions.open(context, OemPermissions.autostart()) })
             }
         }
+
+        Group(stringResource(R.string.settings_updates)) { com.medreminder.app.update.UpdateRows(s, checkUpdatesOnOpen) }
 
         Group(stringResource(R.string.settings_about)) {
             SettingsRow(stringResource(R.string.backup), SettingsRowKind.Navigation, subtitle = stringResource(R.string.backup_sub),
