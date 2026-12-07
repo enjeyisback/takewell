@@ -74,7 +74,6 @@ def main():
     os.makedirs(f'{R}/drawable-nodpi', exist_ok=True)
     width(symbol, 900).save(f'{R}/drawable-nodpi/splash_symbol.png')
     width(word, 1000).save(f'{R}/drawable-nodpi/splash_wordmark.png')
-    fit(symbol, 864, 0.42).save(f'{R}/drawable-nodpi/splash_system_icon.png')  # 288dp canvas, icon inside the 192dp circle
 
 
 if __name__ == '__main__':

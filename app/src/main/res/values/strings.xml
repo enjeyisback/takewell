@@ -428,4 +428,10 @@
     <string name="week_next">Next week</string>
     <string name="back_to_today">← Back to today</string>
     <string name="splash_tagline">Medicine reminder and tracker</string>
+    <string name="appearance">Appearance</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">Same as phone</string>
+    <string name="theme_system_sub">Light or dark, following your phone\'s setting</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
 </resources>

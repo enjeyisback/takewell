@@ -68,14 +68,24 @@ class MainActivity : ComponentActivity() {
     private val openUpdates = androidx.compose.runtime.mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen() // system splash (white + logo) until the first frame, then the animated intro
+        installSplashScreen() // plain white system splash until the first frame, then the animated intro
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         debugSeed()
         openUpdates.value = intent.getBooleanExtra(UpdateWorker.EXTRA_OPEN_UPDATES, false) && savedInstanceState == null
         val coldStart = savedInstanceState == null
         setContent {
-            AppTheme {
+            val app = application as App
+            val mode by app.container.settings.flow.collectAsStateWithLifecycle(initialValue = null)
+            val dark = when (mode?.themeMode) { "light" -> false; "dark" -> true; else -> androidx.compose.foundation.isSystemInDarkTheme() }
+            val view = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect {
+                // Status / navigation bar icons follow the app's theme, not only the phone's.
+                androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark
+                }
+            }
+            AppTheme(darkTheme = dark) {
                 var intro by rememberSaveable { mutableStateOf(coldStart) }
                 androidx.compose.foundation.layout.Box {
                     AppRoot(openUpdates.value, onUpdatesOpened = { openUpdates.value = false })

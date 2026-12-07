@@ -30,6 +30,7 @@ data class AppSettings(
     val waterEveryHours: Int = 2,
     val waterFrom: String = "08:00",
     val waterTo: String = "21:00",
+    val themeMode: String = "system",     // system | light | dark
 )
 
 /** Small key-value settings (S19) and the active profile. Not worth a table. */
@@ -51,13 +52,15 @@ class SettingsStore(private val context: Context) {
         val waterEvery = intPreferencesKey("water_every_h")
         val waterFrom = stringPreferencesKey("water_from")
         val waterTo = stringPreferencesKey("water_to")
+        val theme = stringPreferencesKey("theme_mode")
     }
 
     val flow: Flow<AppSettings> = context.store.data.map { p ->
         AppSettings(p[K.profile], p[K.ringtone], p[K.vibrate] ?: true, p[K.ring] ?: 2, p[K.hide] ?: false, p[K.onboarded] ?: false,
             p[K.sound] ?: true, p[K.style] ?: "full", p[K.rounds] ?: 3, p[K.meals]?.split(",") ?: AppSettings().meals,
             p[K.autoUpdate] ?: true, p[K.notified],
-            p[K.waterOn] ?: false, p[K.waterEvery] ?: 2, p[K.waterFrom] ?: "08:00", p[K.waterTo] ?: "21:00")
+            p[K.waterOn] ?: false, p[K.waterEvery] ?: 2, p[K.waterFrom] ?: "08:00", p[K.waterTo] ?: "21:00",
+            p[K.theme] ?: "system")
     }
 
     suspend fun current(): AppSettings = flow.first()
@@ -81,5 +84,6 @@ class SettingsStore(private val context: Context) {
     suspend fun setWater(on: Boolean? = null, everyHours: Int? = null, from: String? = null, to: String? = null) = context.store.edit { p ->
         on?.let { p[K.waterOn] = it }; everyHours?.let { p[K.waterEvery] = it }; from?.let { p[K.waterFrom] = it }; to?.let { p[K.waterTo] = it }
     }
+    suspend fun setThemeMode(v: String) = set(K.theme, v)
     suspend fun clear() = context.store.edit { it.clear() }
 }

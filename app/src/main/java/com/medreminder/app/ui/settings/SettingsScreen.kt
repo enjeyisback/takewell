@@ -75,6 +75,7 @@ fun SettingsScreen(onBack: () -> Unit, checkUpdatesOnOpen: Boolean = false) {
     var mealEdit by remember { mutableStateOf<Int?>(null) }
     var waterEdit by remember { mutableStateOf<Int?>(null) }
     var waterEveryDialog by remember { mutableStateOf(false) }
+    var themeDialog by remember { mutableStateOf(false) }
     var licences by remember { mutableStateOf(false) }
     var confirmWipe by remember { mutableStateOf(false) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
@@ -109,6 +110,23 @@ fun SettingsScreen(onBack: () -> Unit, checkUpdatesOnOpen: Boolean = false) {
             AppIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack)
             Spacer(Modifier.padding(start = Space[2]))
             Text(stringResource(R.string.settings_title), style = AppTheme.type.headline, color = c.text, modifier = Modifier.semantics { heading() })
+        }
+
+        Group(stringResource(R.string.appearance)) {
+            val modes = listOf("system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark)
+            SettingsRow(stringResource(R.string.theme), SettingsRowKind.Value,
+                value = stringResource(modes.firstOrNull { it.first == s.themeMode }?.second ?: R.string.theme_system), onClick = { themeDialog = true })
+            if (themeDialog) AlertDialog(
+                onDismissRequest = { themeDialog = false },
+                title = { Text(stringResource(R.string.theme)) },
+                text = { Column(verticalArrangement = Arrangement.spacedBy(Space[2])) {
+                    modes.forEach { (key, label) ->
+                        OptionRow(stringResource(label), s.themeMode == key, { scope.launch { store.setThemeMode(key) }; themeDialog = false },
+                            subtitle = if (key == "system") stringResource(R.string.theme_system_sub) else null)
+                    }
+                } },
+                confirmButton = {}, dismissButton = { TextButton({ themeDialog = false }) { Text(stringResource(R.string.cancel)) } },
+            )
         }
 
         Group(stringResource(R.string.settings_alarm)) {

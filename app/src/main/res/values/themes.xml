@@ -2,10 +2,10 @@
 <resources>
     <style name="Theme.MedReminder" parent="android:Theme.Material.Light.NoActionBar" />
 
-    <!-- System splash (Android 12+ always shows one): white with the logo symbol, then the animated intro in Compose. -->
+    <!-- System splash (Android 12+ always shows one): plain white, then the animated intro in Compose. -->
     <style name="Theme.Takewell.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_system_icon</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
         <item name="postSplashScreenTheme">@style/Theme.MedReminder</item>
     </style>
 </resources>
