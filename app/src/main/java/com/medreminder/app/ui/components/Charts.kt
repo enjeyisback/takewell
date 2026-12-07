@@ -107,6 +107,10 @@ fun BarChart(values: List<Float>, labels: List<String>, axis: List<Int>, a11y: S
 fun LineChart(values: List<Float>, labels: List<String>, axis: List<Int>, a11y: String, modifier: Modifier = Modifier, color: Color = AppTheme.colors.chartMood) {
     val c = AppTheme.colors
     val lo = axis.min().toFloat(); val hi = axis.max().toFloat()
+    if (values.size < 2) {
+        Text(a11y, style = AppTheme.type.bodySm, color = c.textMuted, modifier = modifier)
+        return
+    }
     Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = a11y }) {
         Row(Modifier.fillMaxWidth().height(72.dp)) {
             Canvas(Modifier.weight(1f).height(72.dp).padding(horizontal = Space[5])) {
@@ -133,10 +137,12 @@ fun LineChart(values: List<Float>, labels: List<String>, axis: List<Int>, a11y: 
 
 /** Small sunken tile: "Sleep / 7h 40m". */
 @Composable
-fun VitalTile(label: String, value: String, modifier: Modifier = Modifier) {
+fun VitalTile(label: String, value: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val c = AppTheme.colors
     Column(
-        modifier.background(c.surfaceSunken, RoundedCornerShape(Radius.md)).padding(Space[3])
+        modifier.background(c.surfaceSunken, RoundedCornerShape(Radius.md))
+            .then(if (onClick != null) Modifier.selectable(false, role = Role.Button, onClick = onClick) else Modifier)
+            .padding(Space[3])
             .semantics(mergeDescendants = true) { contentDescription = "$label, $value" },
         verticalArrangement = Arrangement.spacedBy(Space[1]),
     ) {

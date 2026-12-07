@@ -30,6 +30,7 @@ class AppContainer(app: Application) {
     val scheduler = AlarmScheduler(app) { db.doses() }
     val settings = SettingsStore(app)
     val repo: DoseRepository by lazy { DoseRepository(db, scheduler, RefillNotifier(app)) }
+    val health: com.medreminder.app.data.HealthRepository by lazy { com.medreminder.app.data.HealthRepository(db) }
 
     /** The profile whose medicines the tabs show (Today, Record, Medicines). Falls back to "Me". */
     @OptIn(ExperimentalCoroutinesApi::class)

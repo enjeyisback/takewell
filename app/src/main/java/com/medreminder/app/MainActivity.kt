@@ -26,6 +26,8 @@ import com.medreminder.app.ui.addmed.AddMedicationScreen
 import com.medreminder.app.ui.components.AppBottomNav
 import com.medreminder.app.ui.components.Tab
 import com.medreminder.app.ui.care.CareScreen
+import com.medreminder.app.ui.health.HealthHistoryScreen
+import com.medreminder.app.ui.health.HealthScreen
 import com.medreminder.app.ui.onboarding.WelcomeScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
@@ -98,7 +100,8 @@ private fun AppRoot() {
             }
             composable(Routes.TODAY) { TodayScreen(onAddMedicine = { nav.navigate(Routes.ADD) }, onOpenMed = { nav.navigate(Routes.med(it)) }) }
             composable(Routes.RECORD) { RecordScreen() }
-            composable(Routes.HEALTH) { StubScreen(Tab.Health) }
+            composable(Routes.HEALTH) { HealthScreen(onViewAll = { nav.navigate("health/${it.key}") }) }
+            composable("health/{kind}") { e -> HealthHistoryScreen(e.arguments?.getString("kind")!!, onBack = { nav.popBackStack() }) }
             composable(Routes.CARE) {
                 CareScreen(onOpenMeds = { nav.navigate(Routes.MEDS) }, onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                     onSwitched = { nav.navigate(Routes.TODAY) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true } })

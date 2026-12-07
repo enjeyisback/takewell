@@ -253,4 +253,34 @@
         <item quantity="one">%d-day streak</item>
         <item quantity="other">%d-day streak</item>
     </plurals>
+    <string name="h_water">Water</string>
+    <string name="h_mood">Mood</string>
+    <string name="h_sleep">Sleep</string>
+    <string name="h_bp">Blood pressure</string>
+    <string name="h_glucose">Glucose</string>
+    <string name="h_hba1c">HbA1c</string>
+    <string name="h_weight">Weight</string>
+    <string name="h_temp">Temperature</string>
+    <string name="h_spo2">SpO2</string>
+    <string name="h_water_title">Daily water</string>
+    <string name="h_water_today">%1$d of %2$d ml today</string>
+    <string name="h_water_a11y">Water in ml over the last 7 days: %1$s</string>
+    <string name="h_mood_today">%1$s today</string>
+    <string name="h_mood_ask">How are you feeling today?</string>
+    <string name="h_mood_need_two">Log your mood on two days to see a trend.</string>
+    <string name="h_mood_a11y">Mood over the last 7 days, from 1 (awful) to 5 (great)</string>
+    <string name="mood_1">Awful</string>
+    <string name="mood_2">Low</string>
+    <string name="mood_3">Okay</string>
+    <string name="mood_4">Good</string>
+    <string name="mood_5">Great</string>
+    <string name="h_vitals">Sleep and vitals</string>
+    <string name="h_vitals_sub">Latest reading. Tap one to add a new reading.</string>
+    <string name="h_history">%1$s history</string>
+    <string name="h_history_short">History</string>
+    <string name="h_log_title">Add %1$s</string>
+    <string name="h_systolic">Systolic (top)</string>
+    <string name="h_diastolic">Diastolic (bottom)</string>
+    <string name="h_none">No readings yet.</string>
+    <string name="save">Save</string>
 </resources>
