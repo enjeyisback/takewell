@@ -106,7 +106,7 @@ fun HealthScreen(onViewAll: (HealthKind) -> Unit) {
         // Water: sum per day, goal line via bar colour.
         val water = days.map { d -> week.filter { it.kind == "water" && it.localDate == d.toString() }.sumOf { it.value }.toFloat() }
         ChartCard(stringResource(R.string.h_water_title), stringResource(R.string.h_water_today, water.last().toInt(), WATER_GOAL_ML), { onViewAll(HealthKind.Water) }) {
-            BarChart(water, days.map { it.dayOfWeek.getDisplayName(TextStyle.NARROW, locale) }, listOf(0, WATER_GOAL_ML / 2, WATER_GOAL_ML * 3 / 2),
+            BarChart(water, days.map { it.dayOfWeek.getDisplayName(TextStyle.NARROW, locale) }, listOf(0, WATER_GOAL_ML * 3 / 4, WATER_GOAL_ML * 3 / 2),
                 a11y = stringResource(R.string.h_water_a11y, water.joinToString(", ") { it.toInt().toString() }), goal = WATER_GOAL_ML / 2f)
             Spacer(Modifier.height(Space[3]))
             Row(horizontalArrangement = Arrangement.spacedBy(Space[2])) {

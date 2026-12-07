@@ -209,7 +209,11 @@ private fun Hero(
     onTake: (List<String>) -> Unit, onSkip: (List<String>) -> Unit, onSnooze: (List<String>) -> Unit,
     onExtend: (List<String>, Long) -> Unit,
 ) {
-    val active = list.filter { isDue(it, now) || it.dose.status == DoseStatus.SNOOZED }
+    // Due now wins; otherwise the earliest snoozed group; otherwise the next upcoming one.
+    val dueNow = list.filter { isDue(it, now) }
+    val snoozed = list.filter { it.dose.status == DoseStatus.SNOOZED }.let { s -> s.filter { it.dose.fireAt == s.minOfOrNull { x -> x.dose.fireAt ?: Long.MAX_VALUE } } }
+    val active = dueNow.ifEmpty { snoozed }
+    val isSnoozedGroup = dueNow.isEmpty() && snoozed.isNotEmpty()
     val next = list.filter { it.dose.status == DoseStatus.UPCOMING && (it.dose.scheduledAt ?: 0) > now }.minByOrNull { it.dose.scheduledAt!! }
     val group = active.ifEmpty { next?.let { n -> list.filter { it.dose.status == DoseStatus.UPCOMING && it.dose.scheduledAt == n.dose.scheduledAt } } ?: emptyList() }
     if (group.isEmpty()) return
@@ -228,7 +232,11 @@ private fun Hero(
     val remaining = if (left >= 3_600_000) "%d h %02d".format(left / 3_600_000, left / 60_000 % 60) else "%02d : %02d".format(left / 60_000, left / 1000 % 60)
     val a11y = stringResource(R.string.countdown_a11y, left / 60_000, left / 1000 % 60)
     ReminderHeroCard(
-        prompt = stringResource(if (due) R.string.hero_due else R.string.hero_next, Format.time(first.dose.scheduledAt ?: now)),
+        prompt = when {
+            isSnoozedGroup -> stringResource(R.string.hero_snoozed, Format.time(first.dose.fireAt ?: now))
+            due -> stringResource(R.string.hero_due, Format.time(first.dose.scheduledAt ?: now))
+            else -> stringResource(R.string.hero_next, Format.time(first.dose.scheduledAt ?: now))
+        },
         remaining = remaining, remainingA11y = a11y,
         progress = (left.toFloat() / window).coerceIn(0f, 1f),
         medTitle = if (group.size == 1) Format.medTitle(first.medName, first.strength, first.strengthUnit) else stringResource(R.string.n_medicines, group.size),
