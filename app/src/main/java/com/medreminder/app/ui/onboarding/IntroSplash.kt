@@ -45,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.medreminder.app.R
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -54,8 +53,8 @@ private val BlobBlue = Color(0xFFDDEEFD)
 private val BlobBlueDeep = Color(0xFFC6E2FB)
 
 /**
- * Cold-start intro, about 2 s: blobs drift in, the logo pops and rings, the name slides up, the illustration
- * rises, then everything fades into the app. Tap to skip. Skipped when the phone has animations turned off.
+ * Cold-start intro, about 2 s: blobs drift in, the logo pops and rings, the name slides up, the tagline
+ * fades in, then everything fades into the app. Tap to skip. Skipped when the phone has animations turned off.
  * Drawn on white in both themes because the brand art is made for white.
  */
 @Composable
@@ -73,7 +72,6 @@ fun IntroSplash(onFinished: () -> Unit) {
     val ring = remember { Animatable(0f) }
     val word = remember { Animatable(0f) }
     val tagline = remember { Animatable(0f) }
-    val illus = remember { Animatable(0f) }
     val exit = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
@@ -90,9 +88,7 @@ fun IntroSplash(onFinished: () -> Unit) {
         }
         launch { delay(320); word.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
         launch { delay(650); tagline.animateTo(1f, tween(400)) }
-        val rise = async { delay(480); illus.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
-        rise.await()
-        delay(650)
+        delay(1700)
         exit.animateTo(0f, tween(280))
         done()
     }
@@ -147,14 +143,7 @@ fun IntroSplash(onFinished: () -> Unit) {
                 style = TextStyle(color = Navy, fontSize = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp),
                 modifier = Modifier.graphicsLayer { alpha = tagline.value },
             )
-            Spacer(Modifier.weight(1f))
-            Image(
-                painterResource(R.drawable.splash_illustration), contentDescription = null,
-                modifier = Modifier.fillMaxWidth(0.88f).graphicsLayer {
-                    alpha = illus.value; translationY = with(density) { (1 - illus.value) * 64.dp.toPx() }
-                },
-            )
-            Spacer(Modifier.weight(0.6f))
+            Spacer(Modifier.weight(1.1f))
         }
     }
 }

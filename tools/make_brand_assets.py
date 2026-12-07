@@ -3,7 +3,6 @@
     python -I tools/make_brand_assets.py
 
 Inputs: design/brand/logo-clean.png (1254x1254 logo, leaf tips under the swoosh removed)
-        design/brand/splash-source.webp (941x1672 splash design)
 Crop boxes are in those images' pixels; change them if the artwork changes.
 """
 import os
@@ -12,7 +11,6 @@ from PIL import Image, ImageDraw
 R = 'app/src/main/res'
 SYMBOL_BOX = (180, 135, 1115, 868)      # calendar + pill + bell + swoosh, no wordmark
 WORDMARK_BOX = (120, 868, 1130, 1118)   # "TakeWell" with its leaves
-ILLUSTRATION_BOX = (80, 995, 860, 1410) # bottles + calendar at the bottom of the splash design
 
 
 def white_to_alpha(im):
@@ -73,11 +71,9 @@ def main():
            '</adaptive-icon>\n')
     for f in ('ic_launcher.xml', 'ic_launcher_round.xml'):
         open(f'{R}/mipmap-anydpi-v26/{f}', 'w').write(xml)
-    splash = Image.open('design/brand/splash-source.webp').convert('RGB')
     os.makedirs(f'{R}/drawable-nodpi', exist_ok=True)
     width(symbol, 900).save(f'{R}/drawable-nodpi/splash_symbol.png')
     width(word, 1000).save(f'{R}/drawable-nodpi/splash_wordmark.png')
-    width(trim(white_to_alpha(splash.crop(ILLUSTRATION_BOX))), 1000).save(f'{R}/drawable-nodpi/splash_illustration.png')
     fit(symbol, 864, 0.42).save(f'{R}/drawable-nodpi/splash_system_icon.png')  # 288dp canvas, icon inside the 192dp circle
 
 
