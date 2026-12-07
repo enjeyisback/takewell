@@ -132,4 +132,17 @@ data class DoseWithMed(
     @ColumnInfo(name = "med_strength_unit") val strengthUnit: String?,
     @ColumnInfo(name = "med_dose_unit") val doseUnit: String,
     @ColumnInfo(name = "med_meal") val mealInstruction: String,
+    @ColumnInfo(name = "profile_name") val profileName: String,
+    @ColumnInfo(name = "profile_is_self") val profileIsSelf: Boolean,
+)
+
+data class ScheduleWithTimes(
+    @Embedded val schedule: ScheduleEntity,
+    @androidx.room.Relation(parentColumn = "id", entityColumn = "schedule_id") val times: List<ScheduleTimeEntity>,
+)
+
+/** A medication with its schedule and times, for the cabinet, detail and edit screens. */
+data class MedicationFull(
+    @Embedded val med: MedicationEntity,
+    @androidx.room.Relation(entity = ScheduleEntity::class, parentColumn = "id", entityColumn = "medication_id") val schedule: ScheduleWithTimes?,
 )

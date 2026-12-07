@@ -68,7 +68,7 @@ fun TodayScreen(onAddMedicine: () -> Unit) {
     val repo = app.container.repo
     val scope = rememberCoroutineScope()
 
-    val profile by remember { kotlinx.coroutines.flow.flow { emit(repo.ensureSelf()) } }.collectAsStateWithLifecycle(initialValue = null)
+    val profile by app.container.activeProfile.collectAsStateWithLifecycle()
     val p = profile
     val today = remember { repo.today() }
     val doses by remember(p?.id) { p?.let { repo.observeDay(it.id, today) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)

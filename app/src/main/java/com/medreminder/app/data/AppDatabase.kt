@@ -8,12 +8,15 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 private const val DOSE_WITH_MED = """
     SELECT d.*, m.name AS med_name, m.strength AS med_strength, m.strength_unit AS med_strength_unit,
-           m.dose_unit AS med_dose_unit, m.meal_instruction AS med_meal
-    FROM dose d JOIN medication m ON m.id = d.medication_id
+           m.dose_unit AS med_dose_unit, m.meal_instruction AS med_meal,
+           p.name AS profile_name, p.is_self AS profile_is_self
+    FROM dose d JOIN medication m ON m.id = d.medication_id JOIN profile p ON p.id = d.profile_id
 """
 
 @Dao
@@ -22,10 +25,16 @@ interface ProfileDao {
     suspend fun self(): ProfileEntity?
 
     @Query("SELECT * FROM profile WHERE id = :id")
+    suspend fun get(id: String): ProfileEntity?
+
+    @Query("SELECT * FROM profile WHERE id = :id")
     fun observe(id: String): Flow<ProfileEntity?>
 
-    @Insert
-    suspend fun insert(p: ProfileEntity)
+    @Query("SELECT * FROM profile WHERE archived_at IS NULL ORDER BY is_self DESC, sort_order, created_at")
+    fun observeAll(): Flow<List<ProfileEntity>>
+
+    @Insert suspend fun insert(p: ProfileEntity)
+    @Update suspend fun update(p: ProfileEntity)
 }
 
 @Dao
@@ -33,6 +42,13 @@ interface MedicationDao {
     @Insert suspend fun insertMed(m: MedicationEntity)
     @Insert suspend fun insertSchedule(s: ScheduleEntity)
     @Insert suspend fun insertTimes(t: List<ScheduleTimeEntity>)
+    @Update suspend fun updateMed(m: MedicationEntity)
+
+    @Query("DELETE FROM schedule WHERE medication_id = :medId")
+    suspend fun deleteSchedule(medId: String)
+
+    @Query("SELECT * FROM medication WHERE id = :id")
+    suspend fun get(id: String): MedicationEntity?
 
     @Query("SELECT * FROM medication WHERE status = 'active'")
     suspend fun active(): List<MedicationEntity>
@@ -45,6 +61,18 @@ interface MedicationDao {
 
     @Query("SELECT * FROM schedule_time WHERE schedule_id = :scheduleId ORDER BY local_time")
     suspend fun times(scheduleId: String): List<ScheduleTimeEntity>
+
+    @Transaction
+    @Query("SELECT * FROM medication WHERE profile_id = :profileId AND status != 'archived' ORDER BY status, name COLLATE NOCASE")
+    fun observeFullForProfile(profileId: String): Flow<List<MedicationFull>>
+
+    @Transaction
+    @Query("SELECT * FROM medication WHERE id = :id")
+    fun observeFull(id: String): Flow<MedicationFull?>
+
+    @Transaction
+    @Query("SELECT * FROM medication WHERE id = :id")
+    suspend fun getFull(id: String): MedicationFull?
 }
 
 @Dao
@@ -53,8 +81,19 @@ interface DoseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(doses: List<DoseEntity>)
 
+    @Insert suspend fun insert(dose: DoseEntity)
+
+    @Query("SELECT * FROM dose WHERE id = :id")
+    suspend fun get(id: String): DoseEntity?
+
     @Query("$DOSE_WITH_MED WHERE d.profile_id = :profileId AND d.local_date = :date ORDER BY COALESCE(d.scheduled_at, d.action_at)")
     fun observeDay(profileId: String, date: String): Flow<List<DoseWithMed>>
+
+    @Query("$DOSE_WITH_MED WHERE d.profile_id = :profileId AND d.local_date BETWEEN :from AND :to ORDER BY COALESCE(d.scheduled_at, d.action_at)")
+    fun observeRange(profileId: String, from: String, to: String): Flow<List<DoseWithMed>>
+
+    @Query("$DOSE_WITH_MED WHERE d.medication_id = :medId AND d.status IN ('taken','skipped','missed') ORDER BY COALESCE(d.action_at, d.scheduled_at) DESC LIMIT :limit")
+    fun observeHistoryForMed(medId: String, limit: Int): Flow<List<DoseWithMed>>
 
     @Query("$DOSE_WITH_MED WHERE d.status = 'ringing' ORDER BY d.scheduled_at")
     fun observeRinging(): Flow<List<DoseWithMed>>
@@ -81,11 +120,16 @@ interface DoseDao {
               WHERE id = :id AND status IN ('upcoming','ringing','snoozed')""")
     suspend fun snooze(id: String, until: Long, now: Long): Int
 
+    /** Missed-dose sweep: open doses whose slot is long past (never rang, phone off, permission missing). */
+    @Query("""UPDATE dose SET status = 'missed', action_at = :now, action_source = 'backfill', fire_at = NULL, updated_at = :now
+              WHERE status IN ('upcoming','snoozed') AND scheduled_at < :cutoff""")
+    suspend fun markMissedBefore(cutoff: Long, now: Long): Int
+
     /** Ringing with no live service (process died mid-ring): hand back to the alarm to ring again. */
     @Query("UPDATE dose SET status = 'snoozed', fire_at = :at, updated_at = :at WHERE status = 'ringing' AND updated_at < :before")
     suspend fun requeueStaleRinging(before: Long, at: Long): Int
 
-    @Query("DELETE FROM dose WHERE medication_id = :medId AND status = 'upcoming' AND scheduled_at > :after")
+    @Query("DELETE FROM dose WHERE medication_id = :medId AND status IN ('upcoming','snoozed') AND scheduled_at > :after")
     suspend fun deleteFutureUpcoming(medId: String, after: Long)
 }
 

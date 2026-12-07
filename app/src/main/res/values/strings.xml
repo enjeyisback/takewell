@@ -112,4 +112,7 @@
     <string name="perm_miui_lock_reason">Xiaomi phones hide alarms until you unlock. In the next screen, turn on “Show on Lock screen” and “Display pop-up windows while running in the background”.</string>
     <string name="perm_miui_autostart_title">Keep reminders after a restart</string>
     <string name="perm_miui_autostart_reason">Xiaomi phones stop apps from starting after a reboot. Turn on Autostart for this app so your reminders are set again.</string>
+    <string name="channel_refills">Refill reminders</string>
+    <string name="refill_title">Running low on %1$s</string>
+    <string name="refill_body">%1$s left. Time to refill.</string>
 </resources>

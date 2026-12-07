@@ -3,11 +3,24 @@ package com.medreminder.app
 import android.app.Application
 import com.medreminder.app.alarm.AlarmScheduler
 import com.medreminder.app.alarm.AlarmService
+import com.medreminder.app.alarm.DailyWorker
+import com.medreminder.app.alarm.RefillNotifier
+import com.medreminder.app.data.SettingsStore
 import com.medreminder.app.data.AppDatabase
 import com.medreminder.app.data.DoseRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import com.medreminder.app.data.ProfileEntity
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Manual DI: one container per process. (Architecture said Hilt; for this size a container is simpler. See build-log.) */
@@ -15,7 +28,17 @@ class AppContainer(app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val db: AppDatabase by lazy { AppDatabase.create(app) }
     val scheduler = AlarmScheduler(app) { db.doses() }
-    val repo: DoseRepository by lazy { DoseRepository(db, scheduler) }
+    val settings = SettingsStore(app)
+    val repo: DoseRepository by lazy { DoseRepository(db, scheduler, RefillNotifier(app)) }
+
+    /** The profile whose medicines the tabs show (Today, Record, Medicines). Falls back to "Me". */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeProfile: StateFlow<ProfileEntity?> by lazy {
+        settings.flow.map { it.activeProfileId }.distinctUntilChanged().flatMapLatest { id ->
+            if (id == null) flow { emit(repo.ensureSelf()) }
+            else db.profiles().observe(id).map { it?.takeIf { p -> p.archivedAt == null } ?: repo.ensureSelf() }
+        }.stateIn(scope, SharingStarted.Eagerly, null)
+    }
 }
 
 class App : Application() {
@@ -26,6 +49,7 @@ class App : Application() {
         super.onCreate()
         container = AppContainer(this)
         AlarmService.createChannel(this)
+        DailyWorker.schedule(this)
         // Safety net on every process start: top up the dose window and re-arm.
         container.scope.launch {
             container.repo.ensureSelf()
