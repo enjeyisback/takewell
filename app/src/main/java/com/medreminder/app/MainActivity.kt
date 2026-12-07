@@ -4,6 +4,10 @@ import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -64,11 +68,21 @@ class MainActivity : ComponentActivity() {
     private val openUpdates = androidx.compose.runtime.mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen() // system splash (white + logo) until the first frame, then the animated intro
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         debugSeed()
         openUpdates.value = intent.getBooleanExtra(UpdateWorker.EXTRA_OPEN_UPDATES, false) && savedInstanceState == null
-        setContent { AppTheme { AppRoot(openUpdates.value, onUpdatesOpened = { openUpdates.value = false }) } }
+        val coldStart = savedInstanceState == null
+        setContent {
+            AppTheme {
+                var intro by rememberSaveable { mutableStateOf(coldStart) }
+                androidx.compose.foundation.layout.Box {
+                    AppRoot(openUpdates.value, onUpdatesOpened = { openUpdates.value = false })
+                    if (intro) com.medreminder.app.ui.onboarding.IntroSplash(onFinished = { intro = false })
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
