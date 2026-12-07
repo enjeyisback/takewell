@@ -179,8 +179,9 @@ private fun VolumeRow() {
     Column(Modifier.padding(horizontal = Space[4], vertical = Space[2])) {
         Text(label, style = AppTheme.type.body, color = c.text)
         Slider(
-            value = v, valueRange = 1f..max.toFloat(), steps = (max - 2).coerceAtLeast(0),
-            onValueChange = { v = it; am.setStreamVolume(AudioManager.STREAM_ALARM, it.toInt(), AudioManager.FLAG_PLAY_SOUND) },
+            value = v, valueRange = 1f..max.toFloat(),
+            onValueChange = { v = it; am.setStreamVolume(AudioManager.STREAM_ALARM, Math.round(it), 0) },
+            onValueChangeFinished = { am.setStreamVolume(AudioManager.STREAM_ALARM, Math.round(v), AudioManager.FLAG_PLAY_SOUND) },
             colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.surfaceSunken2),
             modifier = Modifier.semantics { contentDescription = label },
         )

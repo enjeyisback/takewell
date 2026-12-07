@@ -45,6 +45,7 @@ import com.medreminder.app.ui.Format
 import com.medreminder.app.ui.care.ProfileSwitcher
 import com.medreminder.app.ui.care.avatarColors
 import com.medreminder.app.ui.care.avatarLabel
+import com.medreminder.app.ui.care.selfLabel
 import com.medreminder.app.ui.components.AppIconButton
 import com.medreminder.app.ui.components.ChipStatus
 import com.medreminder.app.ui.components.DoseRow
@@ -152,7 +153,7 @@ private fun Header(p: ProfileEntity?, onSwitch: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = Space[4]), verticalAlignment = Alignment.CenterVertically) {
         if (p != null) {
             val (bg, _) = avatarColors(AppTheme.colors, profiles.indexOfFirst { it.id == p.id }.coerceAtLeast(0))
-            ProfilePill(if (p.isSelf) stringResource(R.string.me_label, p.name) else p.name, avatarLabel(p), bg, onClick = onSwitch)
+            ProfilePill(selfLabel(p), avatarLabel(p), bg, onClick = onSwitch)
         }
         Spacer(Modifier.weight(1f))
         AppIconButton(Icons.AutoMirrored.Outlined.VolumeUp, stringResource(R.string.sound_on), onClick = {})

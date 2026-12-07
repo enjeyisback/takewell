@@ -115,7 +115,7 @@
     <string name="channel_refills">Refill reminders</string>
     <string name="refill_title">Running low on %1$s</string>
     <string name="refill_body">%1$s left. Time to refill.</string>
-    <string name="month_adherence">Taken on time this month: %1$d%%</string>
+    <string name="month_adherence">Taken this month: %1$d%%</string>
     <string name="month_no_doses">No doses due this month yet</string>
     <string name="day_a11y">%1$s, %2$d of %3$d taken</string>
     <string name="no_doses_day_title">No doses this day</string>

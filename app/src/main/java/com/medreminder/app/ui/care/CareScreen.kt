@@ -54,6 +54,11 @@ fun avatarColors(c: AppColors, index: Int): Pair<Color, Color> = listOf(
     c.avatarPink to c.accent, c.avatarYellow to c.warning, c.avatarMint to c.success, c.avatarBlue to c.accent,
 )[index.mod(4)]
 
+/** "Me" stays "Me"; a renamed self profile reads "Asha (me)". */
+@Composable
+fun selfLabel(p: ProfileEntity): String =
+    if (!p.isSelf || p.name.equals("Me", true)) p.name else stringResource(R.string.me_label, p.name)
+
 fun avatarLabel(p: ProfileEntity): String = if (p.kind == "pet") "🐾" else p.name.trim().take(1).uppercase()
 
 /** S17 Care: whose medicines are showing, family members and pets, caregivers (later), settings. */
@@ -83,7 +88,7 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
     ) {
         ScreenHeader(stringResource(R.string.tab_care), actionIcon = Icons.Outlined.Settings, actionLabel = stringResource(R.string.settings_title), onAction = onOpenSettings)
         ProfileHeader(
-            if (p.isSelf) stringResource(R.string.me_label, p.name) else p.name,
+            selfLabel(p),
             listOfNotNull(stringResource(R.string.n_active_meds, activeCount), pct?.let { stringResource(R.string.pct_30_days, (it * 100).toInt()) }).joinToString(" · "),
             avatarLabel(p), bg, onAddPhoto = null, avatarFg = fg,
         )
@@ -101,7 +106,7 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
                 val i = profiles.indexOf(o)
                 val (obg, ofg) = avatarColors(c, i)
                 PersonRow(
-                    if (o.isSelf) stringResource(R.string.me_label, o.name) else o.name,
+                    selfLabel(o),
                     stringResource(if (o.kind == "pet") R.string.kind_pet_switch else R.string.kind_person_switch),
                     avatar = { Avatar(avatarLabel(o), obg, fg = ofg) },
                     onClick = { scope.launch { app.container.settings.setActiveProfile(o.id); onSwitched() } },
@@ -156,7 +161,7 @@ fun ProfileSwitcher(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space[2])) {
                 profiles.forEach { o ->
-                    OptionRow(if (o.isSelf) stringResource(R.string.me_label, o.name) else o.name, o.id == active?.id,
+                    OptionRow(selfLabel(o), o.id == active?.id,
                         { scope.launch { app.container.settings.setActiveProfile(o.id); onDismiss() } })
                 }
             }
