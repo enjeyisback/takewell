@@ -13,6 +13,9 @@ object Format {
     fun time(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalTime().format(timeFmt)
 
+    /** 45 -> "45 min", 130 -> "2 h 10 min" */
+    fun duration(minutes: Long): String = if (minutes < 60) "$minutes min" else "${minutes / 60} h" + if (minutes % 60 != 0L) " ${minutes % 60} min" else ""
+
     fun num(d: Double): String = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
 
     /** "Metformin 500 mg" */

@@ -25,6 +25,7 @@ import com.medreminder.app.data.NewMedication
 import com.medreminder.app.ui.addmed.AddMedicationScreen
 import com.medreminder.app.ui.components.AppBottomNav
 import com.medreminder.app.ui.components.Tab
+import com.medreminder.app.ui.record.RecordScreen
 import com.medreminder.app.ui.stub.StubScreen
 import com.medreminder.app.ui.theme.AppTheme
 import com.medreminder.app.ui.today.TodayScreen
@@ -76,7 +77,7 @@ private fun AppRoot() {
     Column(Modifier.fillMaxSize().background(AppTheme.colors.bg)) {
         NavHost(nav, startDestination = Routes.TODAY, modifier = Modifier.weight(1f)) {
             composable(Routes.TODAY) { TodayScreen(onAddMedicine = { nav.navigate(Routes.ADD) }) }
-            composable(Routes.RECORD) { StubScreen(Tab.Record) }
+            composable(Routes.RECORD) { RecordScreen() }
             composable(Routes.HEALTH) { StubScreen(Tab.Health) }
             composable(Routes.CARE) { StubScreen(Tab.Care) }
             composable(Routes.ADD) { AddMedicationScreen(onDone = { nav.popBackStack() }) }

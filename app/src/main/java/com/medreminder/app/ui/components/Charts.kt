@@ -146,7 +146,8 @@ fun VitalTile(label: String, value: String, modifier: Modifier = Modifier) {
 }
 
 /** Per-day adherence level. Shape differs too: filled, tinted, grey, outlined. */
-enum class DayLevel { Full, High, Partial, None, Future }
+/** Empty = no doses that day; None = doses due, none taken. */
+enum class DayLevel { Full, High, Partial, None, Empty, Future }
 
 data class CalendarDay(val day: Int, val level: DayLevel, val a11y: String)
 
@@ -164,8 +165,9 @@ fun MonthCalendar(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onDay: (Int) -> Unit,
-    onDetails: () -> Unit,
+    onDetails: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    selected: Int? = null,
 ) {
     val c = AppTheme.colors
     AppCard(modifier) {
@@ -187,7 +189,7 @@ fun MonthCalendar(
             Row(Modifier.fillMaxWidth()) {
                 week.forEach { d ->
                     Box(Modifier.weight(1f).aspectRatio(1f), contentAlignment = Alignment.Center) {
-                        if (d != null) DayDot(d, d.day == today) { onDay(d.day) }
+                        if (d != null) DayDot(d, d.day == today, d.day == selected) { onDay(d.day) }
                     }
                 }
                 repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
@@ -199,27 +201,36 @@ fun MonthCalendar(
             LegendDot(DayLevel.Partial, "~50%"); Spacer(Modifier.width(Space[3]))
             LegendDot(DayLevel.None, "0%")
         }
-        Spacer(Modifier.height(Space[3]))
-        HorizontalDivider(color = c.border)
-        AppButton(stringResource(R.string.action_view_details), onDetails, variant = ButtonVariant.Ghost, fullWidth = true)
+        if (onDetails != null) {
+            Spacer(Modifier.height(Space[3]))
+            HorizontalDivider(color = c.border)
+            AppButton(stringResource(R.string.action_view_details), onDetails, variant = ButtonVariant.Ghost, fullWidth = true)
+        }
     }
 }
 
 @Composable
-private fun DayDot(d: CalendarDay, isToday: Boolean, onClick: () -> Unit) {
+private fun DayDot(d: CalendarDay, isToday: Boolean, isSelected: Boolean, onClick: () -> Unit) {
     val c = AppTheme.colors
     val (bg, fg) = when (d.level) {
         DayLevel.Full -> c.accent to c.onAccent
         DayLevel.High -> c.accentTrack to c.text
         DayLevel.Partial -> c.surfaceSunken2 to c.text
-        DayLevel.None -> Color.Transparent to c.text
+        DayLevel.None, DayLevel.Empty -> Color.Transparent to c.text
         DayLevel.Future -> Color.Transparent to c.textMuted
     }
     Box(
         Modifier.size(40.dp)
             .background(bg, CircleShape)
-            .then(if (isToday) Modifier.border(2.dp, c.accent, CircleShape) else Modifier)
-            .selectable(false, role = Role.Button, onClick = onClick)
+            .then(
+                when {
+                    isSelected -> Modifier.border(2.dp, c.text, CircleShape)
+                    isToday -> Modifier.border(2.dp, c.accent, CircleShape)
+                    d.level == DayLevel.None -> Modifier.border(1.dp, c.borderInput, CircleShape)
+                    else -> Modifier
+                },
+            )
+            .selectable(isSelected, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = d.a11y },
         contentAlignment = Alignment.Center,
     ) {

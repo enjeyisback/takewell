@@ -1,0 +1,140 @@
+package com.medreminder.app.ui.record
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.medreminder.app.App
+import com.medreminder.app.R
+import com.medreminder.app.data.DoseStatus
+import com.medreminder.app.data.DoseWithMed
+import com.medreminder.app.domain.Adherence
+import com.medreminder.app.domain.DoseFact
+import com.medreminder.app.ui.Format
+import com.medreminder.app.ui.components.CalendarDay
+import com.medreminder.app.ui.components.ChipStatus
+import com.medreminder.app.ui.components.DayLevel
+import com.medreminder.app.ui.components.EmptyState
+import com.medreminder.app.ui.components.GroupedList
+import com.medreminder.app.ui.components.LogRow
+import com.medreminder.app.ui.components.MonthCalendar
+import com.medreminder.app.ui.components.ScreenHeader
+import com.medreminder.app.ui.components.SectionHeader
+import com.medreminder.app.ui.theme.Space
+import kotlinx.coroutines.flow.flowOf
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** S12 Record: month calendar coloured by adherence, then the selected day's doses. */
+@Composable
+fun RecordScreen() {
+    val app = LocalContext.current.applicationContext as App
+    val repo = app.container.repo
+    val profile by app.container.activeProfile.collectAsStateWithLifecycle()
+    val today = remember { repo.today() }
+    var month by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
+    val ym = YearMonth.parse(month)
+    var selected by rememberSaveable(month) { mutableStateOf(if (ym == YearMonth.from(today)) today.dayOfMonth else 1) }
+
+    val doses by remember(profile?.id, month) {
+        profile?.let { repo.observeRange(it.id, ym.atDay(1), ym.atEndOfMonth()) } ?: flowOf(null)
+    }.collectAsStateWithLifecycle(initialValue = null)
+
+    val now = System.currentTimeMillis()
+    val list = doses.orEmpty()
+    val stats = remember(list) {
+        Adherence.byDay(list.map { DoseFact(LocalDate.parse(it.dose.localDate), it.dose.status, it.dose.kind == "scheduled", it.dose.scheduledAt) }, now)
+    }
+    val overall = Adherence.overall(stats.values)
+    val locale = Locale.getDefault()
+
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
+        verticalArrangement = Arrangement.spacedBy(Space[4]),
+    ) {
+        ScreenHeader(stringResource(R.string.tab_record))
+        MonthCalendar(
+            month = ym.month.getDisplayName(TextStyle.FULL_STANDALONE, locale) + if (ym.year != today.year) " ${ym.year}" else "",
+            summary = overall?.let { stringResource(R.string.month_adherence, (it * 100).toInt()) } ?: stringResource(R.string.month_no_doses),
+            weekdays = (0..6).map { DayOfWeek.SUNDAY.plus(it.toLong()).getDisplayName(TextStyle.SHORT, locale).uppercase(locale) },
+            leadingBlanks = ym.atDay(1).dayOfWeek.value % 7,
+            days = (1..ym.lengthOfMonth()).map { day ->
+                val date = ym.atDay(day)
+                val st = stats[date]
+                val level = when {
+                    date.isAfter(today) -> DayLevel.Future
+                    st?.ratio == null -> DayLevel.Empty
+                    st.ratio == 1f -> DayLevel.Full
+                    st.ratio!! >= 0.75f -> DayLevel.High
+                    st.ratio!! > 0f -> DayLevel.Partial
+                    else -> DayLevel.None
+                }
+                val label = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
+                CalendarDay(day, level, st?.let { stringResource(R.string.day_a11y, label, it.taken, it.due) } ?: label)
+            },
+            today = if (ym == YearMonth.from(today)) today.dayOfMonth else -1,
+            selected = selected,
+            onPrev = { month = ym.minusMonths(1).toString() },
+            onNext = { if (ym.isBefore(YearMonth.from(today))) month = ym.plusMonths(1).toString() },
+            onDay = { selected = it },
+            onDetails = null,
+        )
+
+        val day = ym.atDay(selected.coerceIn(1, ym.lengthOfMonth()))
+        val dayDoses = list.filter { it.dose.localDate == day.toString() }
+        val st = stats[day]
+        SectionHeader(
+            day.format(DateTimeFormatter.ofPattern("EEE, d MMM", locale)),
+            trailingText = st?.let { stringResource(R.string.today_progress, it.taken, it.due) },
+        )
+        if (dayDoses.isEmpty()) {
+            EmptyState(Icons.Outlined.EventBusy, stringResource(R.string.no_doses_day_title), stringResource(R.string.no_doses_day_body))
+        } else {
+            GroupedList(rows = dayDoses.map { d -> { LogRowFor(d, now) } })
+        }
+    }
+}
+
+@Composable
+private fun LogRowFor(d: DoseWithMed, now: Long) {
+    val title = Format.medTitle(d.medName, d.strength, d.strengthUnit)
+    val planned = d.dose.scheduledAt?.let(Format::time)
+    val (status, subtitle) = when (d.dose.status) {
+        DoseStatus.TAKEN -> {
+            val at = d.dose.actionAt ?: now
+            val late = d.dose.scheduledAt?.let { (at - it) / 60_000 }?.takeIf { it >= LATE_MINUTES }
+            ChipStatus.Taken to listOfNotNull(
+                if (d.dose.kind == "scheduled") stringResource(R.string.taken_at, Format.time(at)) else stringResource(R.string.taken_prn_at, Format.time(at)),
+                late?.let { stringResource(R.string.late_by, Format.duration(it)) },
+            ).joinToString(" · ")
+        }
+        DoseStatus.SKIPPED -> ChipStatus.Skipped to stringResource(R.string.planned_at, planned.orEmpty())
+        DoseStatus.MISSED -> ChipStatus.Missed to stringResource(R.string.planned_at, planned.orEmpty())
+        DoseStatus.SNOOZED -> ChipStatus.Snoozed to stringResource(R.string.planned_at, planned.orEmpty())
+        else -> (if ((d.dose.scheduledAt ?: Long.MAX_VALUE) <= now) ChipStatus.Due else ChipStatus.Upcoming) to stringResource(R.string.planned_at, planned.orEmpty())
+    }
+    LogRow(title, subtitle, status)
+}
+
+/** A dose taken this many minutes after its slot shows as late. */
+private const val LATE_MINUTES = 30
