@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -76,7 +77,7 @@ fun MedicinesScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onAdd: () -> U
     val meds by remember(profile?.id) { profile?.let { app.container.repo.observeMeds(it.id) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
     val c = AppTheme.colors
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         BackHeader(stringResource(R.string.medicines_title), onBack) { AppIconButton(Icons.Rounded.Add, stringResource(R.string.action_add_medicine), onAdd) }
@@ -118,7 +119,7 @@ fun MedicationDetailScreen(medId: String, onBack: () -> Unit, onEdit: () -> Unit
     val amount = m.schedule?.times?.firstOrNull()?.amount ?: 1.0
 
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         BackHeader(Format.medTitle(m.med.name, m.med.strength, m.med.strengthUnit), onBack) {

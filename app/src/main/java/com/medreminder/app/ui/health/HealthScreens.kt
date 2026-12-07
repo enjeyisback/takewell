@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -98,7 +99,7 @@ fun HealthScreen(onViewAll: (HealthKind) -> Unit) {
     val days = (6 downTo 0).map { today.minusDays(it.toLong()) }
 
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         ScreenHeader(stringResource(R.string.tab_health))
@@ -183,7 +184,7 @@ fun HealthHistoryScreen(kindKey: String, onBack: () -> Unit) {
     val list by remember(profile?.id) { profile?.let { health.observeKind(it.id, kind) } ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val c = AppTheme.colors
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         Row(Modifier.fillMaxWidth().padding(top = Space[5]), verticalAlignment = Alignment.CenterVertically) {
