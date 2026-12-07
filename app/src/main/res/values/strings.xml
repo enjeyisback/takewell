@@ -164,4 +164,6 @@
     <string name="delete_body">Reminders stop and it leaves your list. Its past doses stay in your history.</string>
     <string name="as_needed_section">As needed</string>
     <string name="as_needed_sub">Tap ✓ when you take %1$s</string>
+    <string name="snooze_for">Snooze for</string>
+    <string name="snooze_until">Until a set time…</string>
 </resources>
