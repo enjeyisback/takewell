@@ -22,6 +22,11 @@ class AlarmScheduler(private val context: Context, private val doses: () -> Dose
     fun canScheduleExact(): Boolean = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
 
     override suspend fun rearm() {
+        rearmAlarm()
+        com.medreminder.app.widget.refreshWidgets(context) // widgets mirror the same data
+    }
+
+    private suspend fun rearmAlarm() {
         val now = System.currentTimeMillis()
         val next = doses().nextFireAt(now - DoseRepository.STALE_MS)
         val pi = firePendingIntent(context)

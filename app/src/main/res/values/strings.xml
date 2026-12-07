@@ -284,4 +284,16 @@
     <string name="h_none">No readings yet.</string>
     <string name="save">Save</string>
     <string name="hero_snoozed">Snoozed until %1$s</string>
+    <string name="widget_today_name">Today\'s doses</string>
+    <string name="widget_today_desc">See today\'s doses and tick them off from the home screen</string>
+    <string name="widget_cabinet_name">Medicine cabinet</string>
+    <string name="widget_cabinet_desc">How many medicines, which are running low, and the next dose</string>
+    <string name="widget_nothing">Nothing scheduled today</string>
+    <string name="widget_all_done">All done for today</string>
+    <string name="widget_next">Next dose at %1$s</string>
+    <string name="widget_no_next">No more doses today</string>
+    <plurals name="widget_low">
+        <item quantity="one">%d running low</item>
+        <item quantity="other">%d running low</item>
+    </plurals>
 </resources>
