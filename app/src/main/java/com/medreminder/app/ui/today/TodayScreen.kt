@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -41,6 +42,9 @@ import com.medreminder.app.data.DoseStatus
 import com.medreminder.app.data.DoseWithMed
 import com.medreminder.app.data.ProfileEntity
 import com.medreminder.app.ui.Format
+import com.medreminder.app.ui.care.ProfileSwitcher
+import com.medreminder.app.ui.care.avatarColors
+import com.medreminder.app.ui.care.avatarLabel
 import com.medreminder.app.ui.components.AppIconButton
 import com.medreminder.app.ui.components.ChipStatus
 import com.medreminder.app.ui.components.DoseRow
@@ -82,7 +86,9 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit) {
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
-        Header(p)
+        var switching by remember { mutableStateOf(false) }
+        Header(p, onSwitch = { switching = true })
+        if (switching) ProfileSwitcher(onDismiss = { switching = false })
         // Re-checked every time Today comes back to the front (e.g. returning from the settings screen).
         var resumeTick by remember { mutableLongStateOf(0L) }
         LifecycleResumeEffect(Unit) { resumeTick = System.currentTimeMillis(); onPauseOrDispose { } }
@@ -140,9 +146,14 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit) {
 }
 
 @Composable
-private fun Header(p: ProfileEntity?) {
+private fun Header(p: ProfileEntity?, onSwitch: () -> Unit) {
+    val app = LocalContext.current.applicationContext as App
+    val profiles by app.container.repo.observeProfiles().collectAsStateWithLifecycle(initialValue = emptyList())
     Row(Modifier.fillMaxWidth().padding(top = Space[4]), verticalAlignment = Alignment.CenterVertically) {
-        if (p != null) ProfilePill(p.name, p.name.take(1), AppTheme.colors.avatarPink, onClick = {})
+        if (p != null) {
+            val (bg, _) = avatarColors(AppTheme.colors, profiles.indexOfFirst { it.id == p.id }.coerceAtLeast(0))
+            ProfilePill(if (p.isSelf) stringResource(R.string.me_label, p.name) else p.name, avatarLabel(p), bg, onClick = onSwitch)
+        }
         Spacer(Modifier.weight(1f))
         AppIconButton(Icons.AutoMirrored.Outlined.VolumeUp, stringResource(R.string.sound_on), onClick = {})
     }

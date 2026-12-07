@@ -25,7 +25,9 @@ import com.medreminder.app.data.NewMedication
 import com.medreminder.app.ui.addmed.AddMedicationScreen
 import com.medreminder.app.ui.components.AppBottomNav
 import com.medreminder.app.ui.components.Tab
+import com.medreminder.app.ui.care.CareScreen
 import com.medreminder.app.ui.meds.MedicationDetailScreen
+import com.medreminder.app.ui.settings.SettingsScreen
 import com.medreminder.app.ui.meds.MedicinesScreen
 import com.medreminder.app.ui.record.RecordScreen
 import com.medreminder.app.ui.stub.StubScreen
@@ -41,6 +43,7 @@ object Routes {
     const val CARE = "care"
     const val ADD = "med/new"
     const val MEDS = "meds"
+    const val SETTINGS = "settings"
     const val MED = "med/{id}"
     const val EDIT = "med/{id}/edit"
     fun med(id: String) = "med/$id"
@@ -86,7 +89,11 @@ private fun AppRoot() {
             composable(Routes.TODAY) { TodayScreen(onAddMedicine = { nav.navigate(Routes.ADD) }, onOpenMed = { nav.navigate(Routes.med(it)) }) }
             composable(Routes.RECORD) { RecordScreen() }
             composable(Routes.HEALTH) { StubScreen(Tab.Health) }
-            composable(Routes.CARE) { StubScreen(Tab.Care) }
+            composable(Routes.CARE) {
+                CareScreen(onOpenMeds = { nav.navigate(Routes.MEDS) }, onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                    onSwitched = { nav.navigate(Routes.TODAY) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true } })
+            }
+            composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.ADD) { AddMedicationScreen(onDone = { nav.popBackStack() }) }
             composable(Routes.MEDS) { MedicinesScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.med(it)) }, onAdd = { nav.navigate(Routes.ADD) }) }
             composable(Routes.MED) { e -> val id = e.arguments?.getString("id")!!; MedicationDetailScreen(id, onBack = { nav.popBackStack() }, onEdit = { nav.navigate(Routes.edit(id)) }) }

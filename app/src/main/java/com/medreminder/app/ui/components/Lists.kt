@@ -266,13 +266,13 @@ fun StepHeader(step: Int, of: Int, onBack: () -> Unit, modifier: Modifier = Modi
 
 /** Care tab top: big avatar with a "+" badge, name, "4 active meds · 96% adherence". */
 @Composable
-fun ProfileHeader(name: String, stats: String, avatarLabel: String, avatarBg: Color, onAddPhoto: () -> Unit, modifier: Modifier = Modifier) {
+fun ProfileHeader(name: String, stats: String, avatarLabel: String, avatarBg: Color, onAddPhoto: (() -> Unit)?, modifier: Modifier = Modifier, avatarFg: Color = AppTheme.colors.accent) {
     val c = AppTheme.colors
     val changePhoto = stringResource(R.string.action_change_photo)
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space[2])) {
         Box {
-            Avatar(avatarLabel, avatarBg, size = Size.avatarLg, modifier = Modifier.border(4.dp, c.surface, CircleShape))
-            Box(Modifier.align(Alignment.BottomEnd).size(32.dp).background(c.accent, CircleShape).border(2.dp, c.surface, CircleShape)
+            Avatar(avatarLabel, avatarBg, size = Size.avatarLg, modifier = Modifier.border(4.dp, c.surface, CircleShape), fg = avatarFg)
+            if (onAddPhoto != null) Box(Modifier.align(Alignment.BottomEnd).size(32.dp).background(c.accent, CircleShape).border(2.dp, c.surface, CircleShape)
                 .clickable(role = Role.Button, onClick = onAddPhoto).semantics { contentDescription = changePhoto },
                 contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Add, null, tint = c.onAccent, modifier = Modifier.size(18.dp))

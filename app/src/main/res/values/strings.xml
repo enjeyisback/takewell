@@ -188,4 +188,22 @@
     <string name="delete_all_confirm_title">Delete everything?</string>
     <string name="delete_all_confirm_body">All medicines, reminders, history and profiles are removed from this phone. This can\'t be undone.</string>
     <string name="unlock_to_see">Unlock to see which medicines</string>
+    <string name="me_label">%1$s (me)</string>
+    <string name="n_active_meds">%1$d active medicines</string>
+    <string name="pct_30_days">%1$d%% taken, last 30 days</string>
+    <string name="medicines_row_sub">%1$d on the list · schedules, refills, history</string>
+    <string name="family_pets">Family and pets</string>
+    <string name="add_person">Add a person or pet</string>
+    <string name="family_empty">Add a parent, child or pet to manage their medicines from this phone.</string>
+    <string name="kind_person_switch">Tap to show their medicines</string>
+    <string name="kind_pet_switch">Pet · tap to show their medicines</string>
+    <string name="caregivers">Caregivers</string>
+    <string name="caregivers_empty">No caregivers yet.</string>
+    <string name="caregivers_soon_title">Caregiver alerts are coming</string>
+    <string name="caregivers_soon_body">A caregiver will get a message when a dose is missed. It needs an online account, which arrives in a later version. Everything else works on this phone without one.</string>
+    <string name="add_person_title">Add a person or pet</string>
+    <string name="field_person_name">Name</string>
+    <string name="kind_person">Person</string>
+    <string name="kind_pet">Pet</string>
+    <string name="whose_medicines">Whose medicines?</string>
 </resources>

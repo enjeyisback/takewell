@@ -1,0 +1,168 @@
+package com.medreminder.app.ui.care
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Medication
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.medreminder.app.App
+import com.medreminder.app.R
+import com.medreminder.app.data.ProfileEntity
+import com.medreminder.app.domain.Adherence
+import com.medreminder.app.domain.DoseFact
+import com.medreminder.app.ui.components.AppTextField
+import com.medreminder.app.ui.components.Avatar
+import com.medreminder.app.ui.components.ChoiceChips
+import com.medreminder.app.ui.components.GroupedList
+import com.medreminder.app.ui.components.IconBadge
+import com.medreminder.app.ui.components.OptionRow
+import com.medreminder.app.ui.components.PersonRow
+import com.medreminder.app.ui.components.ProfileHeader
+import com.medreminder.app.ui.components.ScreenHeader
+import com.medreminder.app.ui.components.SectionHeader
+import com.medreminder.app.ui.theme.AppColors
+import com.medreminder.app.ui.theme.AppTheme
+import com.medreminder.app.ui.theme.Space
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/** Pastel avatar colours cycle by position, so each person keeps theirs. */
+fun avatarColors(c: AppColors, index: Int): Pair<Color, Color> = listOf(
+    c.avatarPink to c.accent, c.avatarYellow to c.warning, c.avatarMint to c.success, c.avatarBlue to c.accent,
+)[index.mod(4)]
+
+fun avatarLabel(p: ProfileEntity): String = if (p.kind == "pet") "🐾" else p.name.trim().take(1).uppercase()
+
+/** S17 Care: whose medicines are showing, family members and pets, caregivers (later), settings. */
+@Composable
+fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: () -> Unit) {
+    val app = LocalContext.current.applicationContext as App
+    val repo = app.container.repo
+    val scope = rememberCoroutineScope()
+    val c = AppTheme.colors
+    val active by app.container.activeProfile.collectAsStateWithLifecycle()
+    val profiles by repo.observeProfiles().collectAsStateWithLifecycle(initialValue = emptyList())
+    val p = active ?: return
+    val today = remember { repo.today() }
+    val meds by remember(p.id) { repo.observeMeds(p.id) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val month by remember(p.id) { repo.observeRange(p.id, today.minusDays(29), today) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    var adding by remember { mutableStateOf(false) }
+    var inviting by remember { mutableStateOf(false) }
+
+    val activeCount = meds.count { it.med.status == "active" }
+    val pct = Adherence.overall(Adherence.byDay(month.map { DoseFact(LocalDate.parse(it.dose.localDate), it.dose.status, it.dose.kind == "scheduled", it.dose.scheduledAt) }, System.currentTimeMillis()).values)
+    val index = profiles.indexOfFirst { it.id == p.id }.coerceAtLeast(0)
+    val (bg, fg) = avatarColors(c, index)
+
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
+        verticalArrangement = Arrangement.spacedBy(Space[4]),
+    ) {
+        ScreenHeader(stringResource(R.string.tab_care), actionIcon = Icons.Outlined.Settings, actionLabel = stringResource(R.string.settings_title), onAction = onOpenSettings)
+        ProfileHeader(
+            if (p.isSelf) stringResource(R.string.me_label, p.name) else p.name,
+            listOfNotNull(stringResource(R.string.n_active_meds, activeCount), pct?.let { stringResource(R.string.pct_30_days, (it * 100).toInt()) }).joinToString(" · "),
+            avatarLabel(p), bg, onAddPhoto = null, avatarFg = fg,
+        )
+        GroupedList(rows = listOf({
+            PersonRow(stringResource(R.string.medicines_title), stringResource(R.string.medicines_row_sub, meds.size),
+                avatar = { IconBadge(Icons.Outlined.Medication, c.accent, c.avatarBlue) }, onClick = onOpenMeds)
+        }))
+
+        SectionHeader(stringResource(R.string.family_pets), actionLabel = stringResource(R.string.add_person), actionIcon = true, onAction = { adding = true })
+        val others = profiles.filter { it.id != p.id }
+        if (others.isEmpty()) {
+            Text(stringResource(R.string.family_empty), style = AppTheme.type.bodySm, color = c.textMuted, modifier = Modifier.padding(horizontal = Space[1]))
+        } else {
+            GroupedList(rows = others.map { o -> {
+                val i = profiles.indexOf(o)
+                val (obg, ofg) = avatarColors(c, i)
+                PersonRow(
+                    if (o.isSelf) stringResource(R.string.me_label, o.name) else o.name,
+                    stringResource(if (o.kind == "pet") R.string.kind_pet_switch else R.string.kind_person_switch),
+                    avatar = { Avatar(avatarLabel(o), obg, fg = ofg) },
+                    onClick = { scope.launch { app.container.settings.setActiveProfile(o.id); onSwitched() } },
+                )
+            } })
+        }
+
+        SectionHeader(stringResource(R.string.caregivers), actionLabel = stringResource(R.string.action_invite), onAction = { inviting = true })
+        Text(stringResource(R.string.caregivers_empty), style = AppTheme.type.bodySm, color = c.textMuted, modifier = Modifier.padding(horizontal = Space[1]))
+    }
+
+    if (adding) AddProfileDialog(onDismiss = { adding = false }, onAdd = { name, kind ->
+        scope.launch { val id = repo.createProfile(name, kind); app.container.settings.setActiveProfile(id); adding = false; onSwitched() }
+    })
+    if (inviting) AlertDialog(
+        onDismissRequest = { inviting = false },
+        title = { Text(stringResource(R.string.caregivers_soon_title)) },
+        text = { Text(stringResource(R.string.caregivers_soon_body)) },
+        confirmButton = { TextButton({ inviting = false }) { Text(stringResource(R.string.ok)) } },
+    )
+}
+
+@Composable
+private fun AddProfileDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var kind by remember { mutableIntStateOf(0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_person_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space[3])) {
+                AppTextField(name, { name = it }, stringResource(R.string.field_person_name), Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+                ChoiceChips(listOf(stringResource(R.string.kind_person), stringResource(R.string.kind_pet)), { it == kind }, { kind = it })
+            }
+        },
+        confirmButton = { TextButton({ onAdd(name, if (kind == 1) "pet" else "person") }, enabled = name.isNotBlank()) { Text(stringResource(R.string.add)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Today's profile chip opens this: pick whose medicines to show. */
+@Composable
+fun ProfileSwitcher(onDismiss: () -> Unit) {
+    val app = LocalContext.current.applicationContext as App
+    val scope = rememberCoroutineScope()
+    val active by app.container.activeProfile.collectAsStateWithLifecycle()
+    val profiles by app.container.repo.observeProfiles().collectAsStateWithLifecycle(initialValue = emptyList())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.whose_medicines)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space[2])) {
+                profiles.forEach { o ->
+                    OptionRow(if (o.isSelf) stringResource(R.string.me_label, o.name) else o.name, o.id == active?.id,
+                        { scope.launch { app.container.settings.setActiveProfile(o.id); onDismiss() } })
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
