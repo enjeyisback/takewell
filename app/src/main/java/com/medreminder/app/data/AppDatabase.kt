@@ -173,6 +173,15 @@ interface BackupDao {
     @Query("SELECT * FROM dose") suspend fun doses(): List<DoseEntity>
     @Query("SELECT * FROM health_reading") suspend fun readings(): List<HealthReadingEntity>
 
+    // Children first, so foreign keys are never violated mid-restore.
+    @Query("DELETE FROM dose") suspend fun clearDoses()
+    @Query("DELETE FROM schedule_step") suspend fun clearSteps()
+    @Query("DELETE FROM schedule_time") suspend fun clearTimes()
+    @Query("DELETE FROM schedule") suspend fun clearSchedules()
+    @Query("DELETE FROM health_reading") suspend fun clearReadings()
+    @Query("DELETE FROM medication") suspend fun clearMedications()
+    @Query("DELETE FROM profile") suspend fun clearProfiles()
+
     @Insert suspend fun insertProfiles(x: List<ProfileEntity>)
     @Insert suspend fun insertMedications(x: List<MedicationEntity>)
     @Insert suspend fun insertSchedules(x: List<ScheduleEntity>)

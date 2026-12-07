@@ -61,8 +61,9 @@ object Backup {
             it.long("action_at"), it.str("action_source"), it.str("note"), it.getLong("created_at"), it.getLong("updated_at")) }
         val readings = list(o, "health_reading") { HealthReadingEntity(it.getString("id"), it.getString("profile_id"), it.getString("kind"), it.getDouble("value"),
             it.dbl("value2"), it.getString("unit"), it.getLong("measured_at"), it.getString("local_date"), it.str("note"), it.getLong("created_at"), it.getLong("updated_at")) }
-        db.clearAllTables()
+        // One transaction: if anything in the file is bad, the phone keeps its current data untouched.
         db.withTransaction {
+            b.clearDoses(); b.clearSteps(); b.clearTimes(); b.clearSchedules(); b.clearReadings(); b.clearMedications(); b.clearProfiles()
             b.insertProfiles(profiles); b.insertMedications(meds); b.insertSchedules(schedules); b.insertTimes(times)
             b.insertSteps(steps); b.insertDoses(doses); b.insertReadings(readings)
         }
