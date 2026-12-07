@@ -7,7 +7,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// Mirrors replica/schema.sql. Instants are epoch millis UTC; local_time 'HH:MM'; local_date 'YYYY-MM-DD'.
+// Schema reference: app/schemas (Room export). Instants are epoch millis UTC; local_time 'HH:MM'; local_date 'YYYY-MM-DD'.
 
 @Entity(tableName = "profile")
 data class ProfileEntity(

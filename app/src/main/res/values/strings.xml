@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MedReminder</string>
+    <string name="app_name">Medilo</string>
 
     <!-- Dose status labels: always shown with an icon, never colour alone -->
     <string name="status_upcoming">Upcoming</string>

@@ -43,7 +43,7 @@ import com.medreminder.app.ui.theme.Space
 /**
  * Today hero (S02 top / in-app version of the S09 alarm): prompt bubble, countdown ring,
  * "+1 min", the due medicine, Snooze / Take. The mascot slot is for an ORIGINAL character
- * (drawn fresh, not taken from any other app).
+ * (an original character, drawn in the brand step).
  */
 @Composable
 fun ReminderHeroCard(
@@ -133,7 +133,7 @@ fun PageDots(page: Int, count: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** Placeholder until /replica-brand draws the real character: a plain pill glyph. */
+/** Placeholder until the brand character is drawn: a plain pill glyph. */
 @Composable
 fun MascotPlaceholder() {
     val c = AppTheme.colors

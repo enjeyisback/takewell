@@ -6,3 +6,11 @@ local.properties
 .kotlin/
 captures/
 *.zip
+
+# Release signing: never committed
+keystore.properties
+*.jks
+*.keystore
+# Local planning docs and tooling config
+replica/
+.claude/
