@@ -59,10 +59,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -121,7 +123,7 @@ private data class Form(
     val stockQty: String = "",
     val stockLow: Double = 7.0,
     val keepSpacing: Boolean = false,
-) {
+) : java.io.Serializable {
     val kind get() = when (tab) { 2 -> "prn"; 0 -> "daily"; else -> listOf(INTERVAL_KINDS[intervalUnit], "weekdays", "cycle")[periodic] }
     val hourly get() = kind == "every_n_hours"
     fun amountAt(t: LocalTime) = perTime[t] ?: amount
@@ -182,15 +184,16 @@ fun AddMedicationScreen(medId: String? = null, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val c = AppTheme.colors
 
-    var f by remember { mutableStateOf(if (medId == null) Form() else null) }
-    LaunchedEffect(medId) { if (medId != null) f = repo.getMed(medId)?.let(Form::from) ?: Form() }
+    // Saveable, so rotating or switching dark mode mid-flow keeps what was typed and the step (BUG-002).
+    var f by rememberSaveable { mutableStateOf(if (medId == null) Form() else null) }
+    LaunchedEffect(medId) { if (medId != null && f == null) f = repo.getMed(medId)?.let(Form::from) ?: Form() }
     val form = f ?: return
 
-    var editing by remember { mutableStateOf<Int?>(null) }
+    var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var showErrors by remember { mutableStateOf(false) }
-    var step by remember { mutableIntStateOf(0) }
-    var added by remember { mutableStateOf<String?>(null) }
+    var showErrors by rememberSaveable { mutableStateOf(false) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var added by rememberSaveable { mutableStateOf<String?>(null) }
 
     val strengthBad = form.strength.isNotBlank() && form.strength.replace(',', '.').toDoubleOrNull() == null
     val stockBad = form.stock && form.stockQty.replace(',', '.').toDoubleOrNull() == null
@@ -404,7 +407,7 @@ private fun TaperEditor(form: Form, set: (Form) -> Unit) {
         if (form.steps.size > 1) AppButton(stringResource(R.string.taper_remove), { set(form.copy(steps = form.steps.dropLast(1))) },
             variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
     }
-    Text(stringResource(R.string.taper_total, form.steps.sumOf { it.first }.toInt()), style = AppTheme.type.bodySm, color = c.textMuted)
+    Text(form.steps.sumOf { it.first }.toInt().let { pluralStringResource(R.plurals.taper_total, it, it) }, style = AppTheme.type.bodySm, color = c.textMuted)
 }
 
 /** [←] then a segmented bar, one segment per step, filled up to the current one. */

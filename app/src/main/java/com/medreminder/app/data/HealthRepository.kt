@@ -7,16 +7,26 @@ import java.time.ZoneId
 import java.util.UUID
 
 /** What each Health tile records. Units are fixed per kind for v1 (metric, as used in India). */
-enum class HealthKind(val key: String, val unit: String, val twoValues: Boolean = false) {
-    Water("water", "ml"),
-    Mood("mood", "1-5"),
-    Sleep("sleep", "h"),
-    BloodPressure("bp", "mmHg", twoValues = true),
-    Glucose("glucose", "mg/dL"),
-    HbA1c("hba1c", "%"),
-    Weight("weight", "kg"),
-    Temperature("temp", "°C"),
-    SpO2("spo2", "%");
+/** [range] (and [range2] for the bottom number of blood pressure) are what a person can actually measure; anything outside is a typo. */
+enum class HealthKind(
+    val key: String, val unit: String, val range: ClosedFloatingPointRange<Double>,
+    val twoValues: Boolean = false, val range2: ClosedFloatingPointRange<Double>? = null,
+) {
+    Water("water", "ml", 1.0..5000.0),
+    Mood("mood", "1-5", 1.0..5.0),
+    Sleep("sleep", "h", 0.25..24.0),
+    BloodPressure("bp", "mmHg", 50.0..300.0, twoValues = true, range2 = 20.0..200.0),
+    Glucose("glucose", "mg/dL", 10.0..1000.0),
+    HbA1c("hba1c", "%", 2.0..20.0),
+    Weight("weight", "kg", 1.0..400.0),
+    Temperature("temp", "°C", 30.0..45.0),
+    SpO2("spo2", "%", 50.0..100.0);
+
+    fun isPlausible(v: Double, v2: Double?): Boolean {
+        if (v !in range) return false
+        if (!twoValues) return true
+        return v2 != null && v2 in range2!! && v2 < v
+    }
 
     companion object { fun of(key: String) = entries.first { it.key == key } }
 }

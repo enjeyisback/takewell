@@ -92,7 +92,7 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
         ScreenHeader(stringResource(R.string.tab_me), actionIcon = Icons.Outlined.Settings, actionLabel = stringResource(R.string.settings_title), onAction = onOpenSettings)
         ProfileHeader(
             selfLabel(p),
-            listOfNotNull(stringResource(R.string.n_active_meds, activeCount), pct?.let { stringResource(R.string.pct_30_days, (it * 100).toInt()) },
+            listOfNotNull(pluralStringResource(R.plurals.n_active_meds, activeCount, activeCount), pct?.let { stringResource(R.string.pct_30_days, (it * 100).toInt()) },
                 streak.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.streak_days, it, it) }).joinToString(" · "),
             avatarLabel(p), bg, onAddPhoto = null, avatarFg = fg,
         )

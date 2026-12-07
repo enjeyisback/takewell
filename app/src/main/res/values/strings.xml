@@ -78,7 +78,6 @@
     <string name="today_progress">%1$d of %2$d taken</string>
     <string name="taken_at">Taken at %1$s</string>
     <string name="snoozed_until_time">Snoozed until %1$s</string>
-    <string name="countdown_a11y">%1$d minutes %2$d seconds left</string>
     <string name="hero_due">It\'s %1$s — time to take your medicine</string>
     <string name="hero_next">Next dose at %1$s</string>
     <string name="n_medicines">%1$d medicines</string>
@@ -191,7 +190,6 @@
     <string name="delete_all_confirm_body">All medicines, reminders, history and profiles are removed from this phone. This can\'t be undone.</string>
     <string name="unlock_to_see">Unlock to see which medicines</string>
     <string name="me_label">%1$s (me)</string>
-    <string name="n_active_meds">%1$d active medicines</string>
     <string name="pct_30_days">%1$d%% taken, last 30 days</string>
     <string name="medicines_row_sub">%1$d on the list · schedules, refills, history</string>
     <string name="family_pets">Family and pets</string>
@@ -250,7 +248,6 @@
     <string name="taper_days">Days in this phase</string>
     <string name="taper_add">Add a phase</string>
     <string name="taper_remove">Remove last</string>
-    <string name="taper_total">%1$d days in total</string>
     <plurals name="streak_days">
         <item quantity="one">%d-day streak</item>
         <item quantity="other">%d-day streak</item>
@@ -366,4 +363,25 @@
     <string name="update_err_network">Could not reach GitHub. Check your internet connection and try again.</string>
     <string name="update_err_signature">This download is not signed by the same developer as the installed app, so it was not installed.</string>
     <string name="update_err_package">The download is not a Medilo update, so it was not installed.</string>
+    <string name="h_err_range">Check the number: it should be between %1$s and %2$s %3$s.</string>
+    <string name="h_err_bp">Check the numbers: top %1$s–%2$s, bottom %3$s–%4$s, and the bottom lower than the top.</string>
+    <plurals name="n_active_meds">
+        <item quantity="one">%1$d active medicine</item>
+        <item quantity="other">%1$d active medicines</item>
+    </plurals>
+    <plurals name="minutes_left">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="seconds_left">
+        <item quantity="one">%1$d second left</item>
+        <item quantity="other">%1$d seconds left</item>
+    </plurals>
+    <plurals name="taper_total">
+        <item quantity="one">%1$d day in total</item>
+        <item quantity="other">%1$d days in total</item>
+    </plurals>
+    <string name="next_dose_on">Next: %1$s, %2$s at %3$s.</string>
+    <string name="see_that_day">See that day</string>
+    <string name="tomorrow">tomorrow</string>
 </resources>

@@ -15,6 +15,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -175,7 +177,14 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
                 if (scheduled.isEmpty() && date != today) {
                     EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_day_title), stringResource(R.string.nothing_day_body))
                 } else if (scheduled.isEmpty()) {
-                    EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_today_title), stringResource(R.string.nothing_today_body))
+                    // BUG-001: a new medicine whose first dose is tomorrow must not look like it was never set up.
+                    val next by remember(p?.id) { p?.let { repo.observeNextUpcoming(it.id, System.currentTimeMillis()) } ?: flowOf(null) }
+                        .collectAsStateWithLifecycle(initialValue = null)
+                    val n = next
+                    if (n != null) EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_today_title),
+                        stringResource(R.string.next_dose_on, Format.medTitle(n.medName, n.strength, n.strengthUnit), if (n.dose.localDate == today.plusDays(1).toString()) stringResource(R.string.tomorrow) else Format.dayLabel(n.dose.localDate), Format.time(n.dose.scheduledAt!!)),
+                        actionLabel = stringResource(R.string.see_that_day), onAction = { day = n.dose.localDate })
+                    else EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_today_title), stringResource(R.string.nothing_today_body))
                 }
                 val editable = !date.isAfter(today)
                 scheduled.groupBy { it.dose.scheduledAt!! }.forEach { (at, group) ->
@@ -220,11 +229,12 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
             }
         }
     }
+    val addLabel = stringResource(R.string.action_add_medicine)
     if (medCount != 0) ExtendedFloatingActionButton(
         onClick = onAddMedicine, containerColor = AppTheme.colors.accent, contentColor = AppTheme.colors.onAccent,
         shape = RoundedCornerShape(Radius.lg),
         icon = { Icon(Icons.Rounded.Add, null) }, text = { Text(stringResource(R.string.action_add_medicine), style = AppTheme.type.label) },
-        modifier = Modifier.align(Alignment.BottomEnd).padding(Space[4]),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(Space[4]).semantics { contentDescription = addLabel },
     )
     }
 }
@@ -353,7 +363,8 @@ private fun Hero(
     val left = (end - now).coerceAtLeast(0)
     val window = if (due) AlarmService.RE_RING_MINUTES * 60_000L else 6 * 60 * 60_000L
     val remaining = if (left >= 3_600_000) "%d h %02d".format(left / 3_600_000, left / 60_000 % 60) else "%02d : %02d".format(left / 60_000, left / 1000 % 60)
-    val a11y = stringResource(R.string.countdown_a11y, left / 60_000, left / 1000 % 60)
+    val mins = (left / 60_000).toInt(); val secs = (left / 1000 % 60).toInt()
+    val a11y = pluralStringResource(R.plurals.minutes_left, mins, mins) + " " + pluralStringResource(R.plurals.seconds_left, secs, secs)
     ReminderHeroCard(
         prompt = when {
             isSnoozedGroup -> stringResource(R.string.hero_snoozed, Format.time(first.dose.fireAt ?: now))

@@ -93,6 +93,9 @@ interface DoseDao {
     @Query("$DOSE_WITH_MED WHERE d.profile_id = :profileId AND d.local_date = :date ORDER BY COALESCE(d.scheduled_at, d.action_at)")
     fun observeDay(profileId: String, date: String): Flow<List<DoseWithMed>>
 
+    @Query("$DOSE_WITH_MED WHERE d.profile_id = :profileId AND d.status = 'upcoming' AND d.scheduled_at > :after ORDER BY d.scheduled_at LIMIT 1")
+    fun observeNextUpcoming(profileId: String, after: Long): Flow<DoseWithMed?>
+
     @Query("$DOSE_WITH_MED WHERE d.profile_id = :profileId AND d.local_date BETWEEN :from AND :to ORDER BY COALESCE(d.scheduled_at, d.action_at)")
     fun observeRange(profileId: String, from: String, to: String): Flow<List<DoseWithMed>>
 

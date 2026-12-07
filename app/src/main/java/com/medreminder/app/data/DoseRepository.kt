@@ -67,6 +67,8 @@ class DoseRepository(
 
     // ---- reads ----
     fun observeDay(profileId: String, date: LocalDate): Flow<List<DoseWithMed>> = doses.observeDay(profileId, date.toString())
+    /** The next dose still to come after [after] (stored ones only, i.e. within [WINDOW_DAYS]). */
+    fun observeNextUpcoming(profileId: String, after: Long): Flow<DoseWithMed?> = doses.observeNextUpcoming(profileId, after)
     fun observeRange(profileId: String, from: LocalDate, to: LocalDate) = doses.observeRange(profileId, from.toString(), to.toString())
     fun observeHistoryForMed(medId: String, limit: Int = 20) = doses.observeHistoryForMed(medId, limit)
     fun observeRinging(): Flow<List<DoseWithMed>> = doses.observeRinging()

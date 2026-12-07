@@ -152,7 +152,8 @@ private fun LogReadingDialog(kind: HealthKind, onDismiss: () -> Unit, onHistory:
     var b by remember { mutableStateOf("") }
     val va = a.replace(',', '.').toDoubleOrNull()
     val vb = b.replace(',', '.').toDoubleOrNull()
-    val ok = va != null && va > 0 && (!kind.twoValues || (vb != null && vb > 0))
+    val filled = va != null && (!kind.twoValues || vb != null)
+    val ok = filled && kind.isPlausible(va!!, vb)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.h_log_title, kind.label())) },
@@ -166,6 +167,10 @@ private fun LogReadingDialog(kind: HealthKind, onDismiss: () -> Unit, onHistory:
                     AppTextField(a, { a = it }, kind.label(), Modifier.fillMaxWidth(), suffix = if (kind == HealthKind.Sleep) "h" else kind.unit, keyboardOptions = kb,
                         placeholder = if (kind == HealthKind.Sleep) "7.5" else null)
                 }
+                if (filled && !ok) Text(
+                    if (kind.twoValues) stringResource(R.string.h_err_bp, Format.num(kind.range.start), Format.num(kind.range.endInclusive), Format.num(kind.range2!!.start), Format.num(kind.range2.endInclusive))
+                    else stringResource(R.string.h_err_range, Format.num(kind.range.start), Format.num(kind.range.endInclusive), kind.unit),
+                    style = AppTheme.type.bodySm, color = AppTheme.colors.danger)
             }
         },
         confirmButton = { TextButton({ onSave(va!!, vb) }, enabled = ok) { Text(stringResource(R.string.save)) } },
