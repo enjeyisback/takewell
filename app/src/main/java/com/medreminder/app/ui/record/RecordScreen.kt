@@ -110,14 +110,15 @@ fun RecordScreen() {
         if (dayDoses.isEmpty()) {
             EmptyState(Icons.Outlined.EventBusy, stringResource(R.string.no_doses_day_title), stringResource(R.string.no_doses_day_body))
         } else {
-            GroupedList(rows = dayDoses.map { d -> { LogRowFor(d, now) } })
+            GroupedList(rows = dayDoses.map { d -> { DoseLogRow(d, now) } })
         }
     }
 }
 
+/** One history row: taken (with late), skipped, missed or still open. Shared with the medicine detail screen. */
 @Composable
-private fun LogRowFor(d: DoseWithMed, now: Long) {
-    val title = Format.medTitle(d.medName, d.strength, d.strengthUnit)
+fun DoseLogRow(d: DoseWithMed, now: Long, showMed: Boolean = true) {
+    val title = if (showMed) Format.medTitle(d.medName, d.strength, d.strengthUnit) else Format.dayLabel(d.dose.localDate)
     val planned = d.dose.scheduledAt?.let(Format::time)
     val (status, subtitle) = when (d.dose.status) {
         DoseStatus.TAKEN -> {

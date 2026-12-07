@@ -1,6 +1,10 @@
 package com.medreminder.app.ui
 
 import com.medreminder.app.data.DoseWithMed
+import com.medreminder.app.data.MedicationFull
+import java.time.DayOfWeek
+import java.time.LocalTime
+import java.time.format.TextStyle
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -37,4 +41,33 @@ object Format {
     /** "Metformin 500 mg · 1 tablet · With food" */
     fun medLine(d: DoseWithMed): String =
         listOfNotNull(medTitle(d.medName, d.strength, d.strengthUnit), amount(d.dose.amount, d.doseUnit), meal(d.mealInstruction)).joinToString(" · ")
+
+    fun localTime(t: LocalTime): String = t.format(timeFmt)
+
+    /** "Every day · 8:00 AM, 8:00 PM", "Mon, Wed, Fri · 9:00 AM", "Every 3 days · 9:00 AM", "21 days on, 7 off · …", "As needed" */
+    fun scheduleSummary(m: MedicationFull): String {
+        val s = m.schedule?.schedule ?: return "As needed"
+        val times = m.schedule.times.sortedBy { it.localTime }.joinToString(", ") { localTime(LocalTime.parse(it.localTime)) }
+        val freq = when (s.kind) {
+            "prn" -> return "As needed"
+            "daily" -> "Every day"
+            "weekdays" -> (0..6).filter { (s.weekdaysMask ?: 0) and (1 shl it) != 0 }
+                .joinToString(", ") { DayOfWeek.of(it + 1).getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
+            "every_n_days" -> "Every ${s.intervalN} days"
+            "cycle" -> "${s.cycleOnDays} days on, ${s.cycleOffDays} off"
+            else -> s.kind
+        }
+        return "$freq · $times"
+    }
+
+    /** "Today", "Yesterday", or "Sat, 5 Dec" for a local_date string. */
+    fun dayLabel(localDate: String): String {
+        val d = java.time.LocalDate.parse(localDate)
+        val today = java.time.LocalDate.now()
+        return when (d) {
+            today -> "Today"
+            today.minusDays(1) -> "Yesterday"
+            else -> d.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
+        }
+    }
 }

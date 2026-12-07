@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 
 /** S02 Today: hero for the due (or next) dose, then the day's doses. Live from Room. */
 @Composable
-fun TodayScreen(onAddMedicine: () -> Unit) {
+fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val repo = app.container.repo
@@ -73,6 +73,7 @@ fun TodayScreen(onAddMedicine: () -> Unit) {
     val today = remember { repo.today() }
     val doses by remember(p?.id) { p?.let { repo.observeDay(it.id, today) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
     val medCount by remember(p?.id) { p?.let { repo.observeMedCount(it.id) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
+    val meds by remember(p?.id) { p?.let { repo.observeMeds(it.id) } ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1_000); now = System.currentTimeMillis() } }
@@ -119,7 +120,19 @@ fun TodayScreen(onAddMedicine: () -> Unit) {
                 if (list.isEmpty()) {
                     EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_today_title), stringResource(R.string.nothing_today_body))
                 } else {
-                    GroupedList(rows = list.map { d -> { DoseRow(rowModel(d, now), onClick = {}, onTake = { scope.launch { repo.take(listOf(d.dose.id), "today") } }) } })
+                    GroupedList(rows = list.map { d -> { DoseRow(rowModel(d, now), onClick = { onOpenMed(d.dose.medicationId) }, onTake = { scope.launch { repo.take(listOf(d.dose.id), "today") } }) } })
+                }
+                val prn = meds.filter { it.med.status == "active" && it.schedule?.schedule?.kind == "prn" }
+                if (prn.isNotEmpty()) {
+                    SectionHeader(stringResource(R.string.as_needed_section))
+                    GroupedList(rows = prn.map { m -> {
+                        val amount = 1.0
+                        DoseRow(
+                            DoseRowModel(Format.medTitle(m.med.name, m.med.strength, m.med.strengthUnit), stringResource(R.string.as_needed_sub, Format.amount(amount, m.med.doseUnit)),
+                                ChipStatus.Upcoming, DoseTrailing.CheckButton),
+                            onClick = { onOpenMed(m.med.id) }, onTake = { scope.launch { repo.logDose(m.med.id, amount) } },
+                        )
+                    } })
                 }
             }
         }

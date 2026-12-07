@@ -25,6 +25,8 @@ import com.medreminder.app.data.NewMedication
 import com.medreminder.app.ui.addmed.AddMedicationScreen
 import com.medreminder.app.ui.components.AppBottomNav
 import com.medreminder.app.ui.components.Tab
+import com.medreminder.app.ui.meds.MedicationDetailScreen
+import com.medreminder.app.ui.meds.MedicinesScreen
 import com.medreminder.app.ui.record.RecordScreen
 import com.medreminder.app.ui.stub.StubScreen
 import com.medreminder.app.ui.theme.AppTheme
@@ -38,6 +40,11 @@ object Routes {
     const val HEALTH = "health"
     const val CARE = "care"
     const val ADD = "med/new"
+    const val MEDS = "meds"
+    const val MED = "med/{id}"
+    const val EDIT = "med/{id}/edit"
+    fun med(id: String) = "med/$id"
+    fun edit(id: String) = "med/$id/edit"
     fun of(tab: Tab) = when (tab) { Tab.Today -> TODAY; Tab.Record -> RECORD; Tab.Health -> HEALTH; Tab.Care -> CARE }
     fun tabOf(route: String?) = when (route) { TODAY -> Tab.Today; RECORD -> Tab.Record; HEALTH -> Tab.Health; CARE -> Tab.Care; else -> null }
 }
@@ -76,11 +83,14 @@ private fun AppRoot() {
 
     Column(Modifier.fillMaxSize().background(AppTheme.colors.bg)) {
         NavHost(nav, startDestination = Routes.TODAY, modifier = Modifier.weight(1f)) {
-            composable(Routes.TODAY) { TodayScreen(onAddMedicine = { nav.navigate(Routes.ADD) }) }
+            composable(Routes.TODAY) { TodayScreen(onAddMedicine = { nav.navigate(Routes.ADD) }, onOpenMed = { nav.navigate(Routes.med(it)) }) }
             composable(Routes.RECORD) { RecordScreen() }
             composable(Routes.HEALTH) { StubScreen(Tab.Health) }
             composable(Routes.CARE) { StubScreen(Tab.Care) }
             composable(Routes.ADD) { AddMedicationScreen(onDone = { nav.popBackStack() }) }
+            composable(Routes.MEDS) { MedicinesScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.med(it)) }, onAdd = { nav.navigate(Routes.ADD) }) }
+            composable(Routes.MED) { e -> val id = e.arguments?.getString("id")!!; MedicationDetailScreen(id, onBack = { nav.popBackStack() }, onEdit = { nav.navigate(Routes.edit(id)) }) }
+            composable(Routes.EDIT) { e -> AddMedicationScreen(medId = e.arguments?.getString("id"), onDone = { nav.popBackStack() }) }
         }
         if (tab != null) {
             AppBottomNav(
