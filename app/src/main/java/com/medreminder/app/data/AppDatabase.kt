@@ -162,6 +162,26 @@ interface HealthDao {
     fun observeKind(profileId: String, kind: String, limit: Int): Flow<List<HealthReadingEntity>>
 }
 
+/** Whole-database read and write for backup / restore. */
+@Dao
+interface BackupDao {
+    @Query("SELECT * FROM profile") suspend fun profiles(): List<ProfileEntity>
+    @Query("SELECT * FROM medication") suspend fun medications(): List<MedicationEntity>
+    @Query("SELECT * FROM schedule") suspend fun schedules(): List<ScheduleEntity>
+    @Query("SELECT * FROM schedule_time") suspend fun times(): List<ScheduleTimeEntity>
+    @Query("SELECT * FROM schedule_step") suspend fun steps(): List<ScheduleStepEntity>
+    @Query("SELECT * FROM dose") suspend fun doses(): List<DoseEntity>
+    @Query("SELECT * FROM health_reading") suspend fun readings(): List<HealthReadingEntity>
+
+    @Insert suspend fun insertProfiles(x: List<ProfileEntity>)
+    @Insert suspend fun insertMedications(x: List<MedicationEntity>)
+    @Insert suspend fun insertSchedules(x: List<ScheduleEntity>)
+    @Insert suspend fun insertTimes(x: List<ScheduleTimeEntity>)
+    @Insert suspend fun insertSteps(x: List<ScheduleStepEntity>)
+    @Insert suspend fun insertDoses(x: List<DoseEntity>)
+    @Insert suspend fun insertReadings(x: List<HealthReadingEntity>)
+}
+
 @Database(
     entities = [ProfileEntity::class, MedicationEntity::class, ScheduleEntity::class, ScheduleTimeEntity::class, DoseEntity::class,
         ScheduleStepEntity::class, HealthReadingEntity::class],
@@ -175,6 +195,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun medications(): MedicationDao
     abstract fun doses(): DoseDao
     abstract fun health(): HealthDao
+    abstract fun backup(): BackupDao
 
     companion object {
         fun create(context: Context): AppDatabase =

@@ -296,4 +296,16 @@
         <item quantity="one">%d running low</item>
         <item quantity="other">%d running low</item>
     </plurals>
+    <string name="share_report">Share a report</string>
+    <string name="share_report_sub">The last 30 days: every dose, when it was taken, and the overall percentage. Good for a doctor visit.</string>
+    <string name="share_pdf">PDF (to print or send)</string>
+    <string name="share_csv">Spreadsheet (CSV)</string>
+    <string name="backup">Back up to a file</string>
+    <string name="backup_sub">Medicines, history, health logs and profiles, in one file you keep</string>
+    <string name="restore">Restore from a file</string>
+    <string name="restore_sub">Replaces everything on this phone with the backup</string>
+    <string name="restore_confirm_title">Replace everything with this backup?</string>
+    <string name="restore_confirm_body">All medicines, history and profiles on this phone are replaced by the ones in the file. Reminders are set again from the restored schedules.</string>
+    <string name="backup_done">Backup saved.</string>
+    <string name="restore_done">Backup restored. Your reminders are set again.</string>
 </resources>

@@ -73,6 +73,18 @@ fun SettingsScreen(onBack: () -> Unit) {
     var mealEdit by remember { mutableStateOf<Int?>(null) }
     var licences by remember { mutableStateOf(false) }
     var confirmWipe by remember { mutableStateOf(false) }
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val doneBackup = stringResource(R.string.backup_done); val doneRestore = stringResource(R.string.restore_done)
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val json = app.container.repo.exportBackup()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { context.contentResolver.openOutputStream(uri)!!.use { it.write(json.toByteArray()) } }
+            }.onSuccess { message = doneBackup }.onFailure { message = it.message }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
@@ -140,6 +152,10 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
 
         Group(stringResource(R.string.settings_about)) {
+            SettingsRow(stringResource(R.string.backup), SettingsRowKind.Navigation, subtitle = stringResource(R.string.backup_sub),
+                onClick = { exportLauncher.launch("medreminder-backup-${java.time.LocalDate.now()}.json") })
+            SettingsRow(stringResource(R.string.restore), SettingsRowKind.Navigation, subtitle = stringResource(R.string.restore_sub),
+                onClick = { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) })
             SettingsRow(stringResource(R.string.licences), SettingsRowKind.Navigation, onClick = { licences = true })
             SettingsRow(stringResource(R.string.delete_all), SettingsRowKind.Destructive, subtitle = stringResource(R.string.delete_all_sub), onClick = { confirmWipe = true })
         }
@@ -183,6 +199,24 @@ fun SettingsScreen(onBack: () -> Unit) {
             text = { androidx.compose.material3.TimePicker(state) },
         )
     }
+    restoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { restoreUri = null },
+            title = { Text(stringResource(R.string.restore_confirm_title)) },
+            text = { Text(stringResource(R.string.restore_confirm_body)) },
+            confirmButton = { TextButton({
+                restoreUri = null
+                scope.launch {
+                    runCatching {
+                        val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { context.contentResolver.openInputStream(uri)!!.bufferedReader().readText() }
+                        app.container.repo.restoreBackup(json)
+                    }.onSuccess { message = doneRestore }.onFailure { message = it.message }
+                }
+            }) { Text(stringResource(R.string.restore), color = c.danger) } },
+            dismissButton = { TextButton({ restoreUri = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    message?.let { m -> AlertDialog(onDismissRequest = { message = null }, text = { Text(m) }, confirmButton = { TextButton({ message = null }) { Text(stringResource(R.string.ok)) } }) }
     if (licences) AlertDialog(
         onDismissRequest = { licences = false },
         title = { Text(stringResource(R.string.licences)) },

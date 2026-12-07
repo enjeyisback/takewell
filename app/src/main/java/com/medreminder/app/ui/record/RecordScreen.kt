@@ -9,6 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.IosShare
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,12 +70,40 @@ fun RecordScreen() {
     }
     val overall = Adherence.overall(stats.values)
     val locale = Locale.getDefault()
+    var sharing by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    if (sharing) {
+        val from = today.minusDays(29)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { sharing = false },
+            title = { androidx.compose.material3.Text(stringResource(R.string.share_report)) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(Space[2])) {
+                androidx.compose.material3.Text(stringResource(R.string.share_report_sub), style = com.medreminder.app.ui.theme.AppTheme.type.bodySm)
+                listOf("pdf" to R.string.share_pdf, "csv" to R.string.share_csv).forEach { (kind, label) ->
+                    com.medreminder.app.ui.components.OptionRow(stringResource(label), false, {
+                        sharing = false
+                        val p = profile ?: return@OptionRow
+                        scope.launch {
+                            val all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val ds = repo.observeRange(p.id, from, today).first()
+                                if (kind == "pdf") Report.pdf(context, p.name, from, today, ds) else Report.csv(context, p.name, from, today, ds)
+                            }
+                            Report.share(context, all, if (kind == "pdf") "application/pdf" else "text/csv")
+                        }
+                    })
+                }
+            } },
+            confirmButton = {},
+            dismissButton = { androidx.compose.material3.TextButton({ sharing = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } },
+        )
+    }
 
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
-        ScreenHeader(stringResource(R.string.tab_record))
+        ScreenHeader(stringResource(R.string.tab_record), actionIcon = Icons.Outlined.IosShare, actionLabel = stringResource(R.string.share_report), onAction = { sharing = true })
         MonthCalendar(
             month = ym.month.getDisplayName(TextStyle.FULL_STANDALONE, locale) + if (ym.year != today.year) " ${ym.year}" else "",
             summary = overall?.let { stringResource(R.string.month_adherence, (it * 100).toInt()) } ?: stringResource(R.string.month_no_doses),

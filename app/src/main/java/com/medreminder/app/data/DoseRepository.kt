@@ -238,6 +238,14 @@ class DoseRepository(
 
     suspend fun ringingIds(): List<String> = doses.ringing().map { it.id }
 
+    suspend fun exportBackup(): String = lock.withLock { Backup.export(db) }
+
+    /** Replaces everything with the backup, then rebuilds upcoming doses and re-arms. */
+    suspend fun restoreBackup(json: String) {
+        lock.withLock { Backup.restore(db, json) }
+        regenerateAll()
+    }
+
     /** Settings → Delete all data. */
     suspend fun deleteAll() {
         lock.withLock { db.clearAllTables() } // not allowed inside a transaction
