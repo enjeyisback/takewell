@@ -143,7 +143,7 @@ private fun TabScreen(tab: Tab, content: @Composable () -> Unit) {
             Modifier.weight(1f).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
             verticalArrangement = Arrangement.spacedBy(Space[4]),
         ) { content() }
-        AppBottomNav(sel, { sel = it }, {})
+        AppBottomNav(sel, { sel = it })
     }
 }
 

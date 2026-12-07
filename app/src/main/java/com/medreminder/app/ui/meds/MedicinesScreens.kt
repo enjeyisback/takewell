@@ -50,6 +50,7 @@ import com.medreminder.app.ui.components.GroupedList
 import com.medreminder.app.ui.components.IconBadge
 import com.medreminder.app.ui.components.PersonRow
 import com.medreminder.app.ui.components.SectionHeader
+import com.medreminder.app.ui.components.ScreenHeader
 import com.medreminder.app.ui.components.StatusPill
 import com.medreminder.app.ui.record.DoseLogRow
 import com.medreminder.app.ui.theme.AppTheme
@@ -71,16 +72,16 @@ private fun BackHeader(title: String, onBack: () -> Unit, action: (@Composable (
 
 /** S03 cabinet: every medicine of the active profile, paused ones last. */
 @Composable
-fun MedicinesScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+fun MedicinesScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
     val app = LocalContext.current.applicationContext as App
     val profile by app.container.activeProfile.collectAsStateWithLifecycle()
     val meds by remember(profile?.id) { profile?.let { app.container.repo.observeMeds(it.id) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
     val c = AppTheme.colors
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
-        BackHeader(stringResource(R.string.medicines_title), onBack) { AppIconButton(Icons.Rounded.Add, stringResource(R.string.action_add_medicine), onAdd) }
+        ScreenHeader(stringResource(R.string.medicines_title), actionIcon = Icons.Rounded.Add, actionLabel = stringResource(R.string.action_add_medicine), onAction = onAdd)
         val list = meds ?: return@Column
         if (list.isEmpty()) {
             EmptyState(Icons.Outlined.Medication, stringResource(R.string.empty_today_title), stringResource(R.string.empty_today_body),

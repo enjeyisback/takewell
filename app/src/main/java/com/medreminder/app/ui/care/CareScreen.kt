@@ -89,7 +89,7 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
-        ScreenHeader(stringResource(R.string.tab_care), actionIcon = Icons.Outlined.Settings, actionLabel = stringResource(R.string.settings_title), onAction = onOpenSettings)
+        ScreenHeader(stringResource(R.string.tab_me), actionIcon = Icons.Outlined.Settings, actionLabel = stringResource(R.string.settings_title), onAction = onOpenSettings)
         ProfileHeader(
             selfLabel(p),
             listOfNotNull(stringResource(R.string.n_active_meds, activeCount), pct?.let { stringResource(R.string.pct_30_days, (it * 100).toInt()) },

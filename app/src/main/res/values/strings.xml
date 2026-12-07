@@ -52,7 +52,9 @@
     <string name="profile_switch">Showing %1$s. Switch profile</string>
     <string name="step_of">Step %1$d of %2$d</string>
     <string name="tab_today">Today</string>
-    <string name="tab_record">Record</string>
+    <string name="tab_record">Progress</string>
+    <string name="tab_meds">Meds</string>
+    <string name="tab_me">Me</string>
     <string name="tab_health">Health</string>
     <string name="tab_care">Care</string>
     <string name="channel_alarms">Medicine alarms</string>
@@ -308,4 +310,37 @@
     <string name="restore_confirm_body">All medicines, history and profiles on this phone are replaced by the ones in the file. Reminders are set again from the restored schedules.</string>
     <string name="backup_done">Backup saved.</string>
     <string name="restore_done">Backup restored. Your reminders are set again.</string>
+    <!-- Today (week strip, time groups) -->
+    <string name="today_title">Today</string>
+    <string name="log_extra">Log extra dose</string>
+    <string name="log_extra_title">Which medicine did you take?</string>
+    <string name="dose_sheet_q">Did you take it?</string>
+    <string name="action_taken">Taken</string>
+    <string name="action_skipped">Skipped</string>
+    <string name="action_later">Later</string>
+    <string name="group_mute">Mute alarms at this time</string>
+    <string name="group_unmute">Unmute alarms at this time</string>
+    <string name="open_med">Medicine details</string>
+    <string name="preview_note">Planned doses. You can log them on the day.</string>
+    <string name="nothing_day_title">Nothing scheduled</string>
+    <string name="nothing_day_body">No doses on this day.</string>
+    <!-- Add medicine, 3 steps -->
+    <string name="wiz_name_q">What medicine is it?</string>
+    <string name="wiz_form_label">Form</string>
+    <string name="wiz_schedule_q">When do you take it?</string>
+    <string name="wiz_extra_q">Optional details</string>
+    <string name="wiz_extra_sub">All optional. You can change these any time.</string>
+    <string name="action_next">Next</string>
+    <string name="action_add_short">Add</string>
+    <string name="form_tablet">Tablet</string>
+    <string name="form_capsule">Capsule</string>
+    <string name="form_liquid">Liquid</string>
+    <string name="form_drops">Drops</string>
+    <string name="form_inhaler">Inhaler</string>
+    <string name="form_injection">Injection</string>
+    <string name="dose_nth">Dose %1$d</string>
+    <string name="added_title">%1$s is added</string>
+    <string name="added_body">Add another medicine?</string>
+    <string name="add_another">Add another</string>
+    <string name="im_done">I am done</string>
 </resources>

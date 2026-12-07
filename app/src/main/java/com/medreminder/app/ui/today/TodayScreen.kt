@@ -4,6 +4,26 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.medreminder.app.data.DoseRepository
+import com.medreminder.app.data.MedicationEntity
+import com.medreminder.app.domain.Occurrence
+import com.medreminder.app.ui.components.OptionRow
+import com.medreminder.app.ui.theme.Radius
+import java.time.LocalDate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,9 +90,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
-/** S02 Today: hero for the due (or next) dose, then the day's doses. Live from Room. */
+/**
+ * S02 Today: a week strip, then one card per reminder time with its medicines, then "As needed".
+ * Past days show what was logged; days beyond the stored window show a read-only plan.
+ */
 @Composable
-fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit) {
+fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val repo = app.container.repo
@@ -81,78 +104,192 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit) {
     val profile by app.container.activeProfile.collectAsStateWithLifecycle()
     val p = profile
     val today = remember { repo.today() }
-    val doses by remember(p?.id) { p?.let { repo.observeDay(it.id, today) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
+    var day by rememberSaveable { mutableStateOf(today.toString()) }
+    val date = LocalDate.parse(day)
+    val stored = !date.isAfter(today.plusDays(DoseRepository.WINDOW_DAYS))
+    val doses by remember(p?.id, day) { p?.let { repo.observeDay(it.id, date) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
     val medCount by remember(p?.id) { p?.let { repo.observeMedCount(it.id) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
     val meds by remember(p?.id) { p?.let { repo.observeMeds(it.id) } ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    var preview by remember(p?.id, day) { mutableStateOf<List<Pair<MedicationEntity, Occurrence>>?>(null) }
+    LaunchedEffect(p?.id, day, meds) { if (!stored && p != null) preview = repo.previewDay(p.id, date) }
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1_000); now = System.currentTimeMillis() } }
 
+    var menuFor by remember { mutableStateOf<DoseWithMed?>(null) }
+    var logFor by remember { mutableStateOf<DoseWithMed?>(null) }
+    var pickExtra by remember { mutableStateOf(false) }
+    menuFor?.let { d -> DoseMenu(d, onOpenMed = { onOpenMed(d.dose.medicationId) }, onDismiss = { menuFor = null }) }
+    logFor?.let { d ->
+        LogDoseDialog(Format.medTitle(d.medName, d.strength, d.strengthUnit), doseDetail(d),
+            onTaken = { scope.launch { repo.take(listOf(d.dose.id), "today") }; logFor = null },
+            onSkipped = { scope.launch { repo.skip(listOf(d.dose.id), "today") }; logFor = null },
+            onDismiss = { logFor = null })
+    }
+    if (pickExtra) ExtraDosePicker(meds.filter { it.med.status == "active" }, onPick = { m ->
+        scope.launch { repo.logDose(m.med.id, m.schedule?.times?.firstOrNull()?.amount ?: 1.0, if (m.schedule?.schedule?.kind == "prn") "prn" else "extra") }
+        pickExtra = false
+    }, onDismiss = { pickExtra = false })
+
+    Box(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         var switching by remember { mutableStateOf(false) }
-        var menuFor by remember { mutableStateOf<DoseWithMed?>(null) }
-        menuFor?.let { d -> DoseMenu(d, onDismiss = { menuFor = null }) }
-        Header(p, onSwitch = { switching = true })
+        Header(p, if (date == today) stringResource(R.string.today_title) else Format.dayLabel(day), onSwitch = { switching = true }, onOpenSettings = onOpenSettings)
         if (switching) ProfileSwitcher(onDismiss = { switching = false })
+        WeekStrip(date, today, onSelect = { day = it.toString() })
         // Re-checked every time Today comes back to the front (e.g. returning from the settings screen).
         var resumeTick by remember { mutableLongStateOf(0L) }
         LifecycleResumeEffect(Unit) { resumeTick = System.currentTimeMillis(); onPauseOrDispose { } }
         val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { resumeTick = System.currentTimeMillis() }
         val needs = remember(resumeTick) { PermissionChecks.evaluate(context) }
-        needs.filter { (n, ok) -> n.required && !ok }.forEach { (n, _) -> NeedCard(n, false) { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+        if (date == today) needs.filter { (n, ok) -> n.required && !ok }.forEach { (n, _) -> NeedCard(n, false) { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) } }
         val list = doses
+        val byId = meds.associateBy { it.med.id }
         when {
             list == null || medCount == null -> Unit // first frame: data is local and arrives within a frame, no spinner
             medCount == 0 -> EmptyState(
                 Icons.Rounded.Medication, stringResource(R.string.empty_today_title), stringResource(R.string.empty_today_body),
                 actionLabel = stringResource(R.string.action_add_medicine), onAction = onAddMedicine,
             )
-            else -> {
-                Hero(list, now, onTake = { scope.launch { repo.take(it, "today") } }, onSkip = { scope.launch { repo.skip(it, "today") } },
-                    onSnooze = { ids -> scope.launch { repo.snooze(ids, 5) } }, onExtend = { ids, until -> scope.launch { repo.snoozeUntil(ids, until) } })
-                val taken = list.count { it.dose.status == DoseStatus.TAKEN }
-                SectionHeader(stringResource(R.string.today_doses), trailingText = stringResource(R.string.today_progress, taken, list.size))
-                if (list.isEmpty()) {
-                    EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_today_title), stringResource(R.string.nothing_today_body))
-                } else {
-                    GroupedList(rows = list.map { d -> { DoseRow(rowModel(d, now), onClick = { onOpenMed(d.dose.medicationId) }, onTake = { scope.launch { repo.take(listOf(d.dose.id), "today") } },
-                        onLongClick = if (d.dose.status in DoseStatus.OPEN) ({ menuFor = d }) else null, moreLabel = stringResource(R.string.dose_more)) } })
+            !stored -> {
+                val plan = preview.orEmpty()
+                if (plan.isEmpty()) EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_day_title), stringResource(R.string.nothing_day_body))
+                else {
+                    Text(stringResource(R.string.preview_note), style = AppTheme.type.bodySm, color = AppTheme.colors.textMuted)
+                    plan.groupBy { it.second.at }.forEach { (at, group) ->
+                        TimeGroupCard(Format.time(at.toEpochMilli()), muted = null, onToggleSound = {}, rows = group.map { (m, o) -> {
+                            DoseItem(Format.medTitle(m.name, m.strength, m.strengthUnit),
+                                listOfNotNull(Format.amount(o.amount, m.doseUnit), byId[m.id]?.let(::frequency)).joinToString(" · "),
+                                DoseLook.Planned, onClick = { onOpenMed(m.id) }, onMore = null)
+                        } })
+                    }
                 }
+            }
+            else -> {
+                if (date == today) Hero(list, now, onTake = { scope.launch { repo.take(it, "today") } }, onSkip = { scope.launch { repo.skip(it, "today") } },
+                    onSnooze = { ids -> scope.launch { repo.snooze(ids, 5) } }, onExtend = { ids, until -> scope.launch { repo.snoozeUntil(ids, until) } })
+                val scheduled = list.filter { it.dose.scheduledAt != null }
+                if (scheduled.isEmpty() && date != today) {
+                    EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_day_title), stringResource(R.string.nothing_day_body))
+                } else if (scheduled.isEmpty()) {
+                    EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_today_title), stringResource(R.string.nothing_today_body))
+                }
+                val editable = !date.isAfter(today)
+                scheduled.groupBy { it.dose.scheduledAt!! }.forEach { (at, group) ->
+                    val open = group.filter { it.dose.status == DoseStatus.UPCOMING && (it.dose.scheduledAt ?: 0) > now }
+                    val muted = if (open.isEmpty()) null else open.all(::isMuted)
+                    TimeGroupCard(Format.time(at), muted, onToggleSound = { scope.launch { open.forEach { repo.setMuted(it.dose.id, muted != true) } } },
+                        rows = group.map { d -> {
+                            val isOpen = d.dose.status in DoseStatus.OPEN
+                            DoseItem(Format.medTitle(d.medName, d.strength, d.strengthUnit), rowDetail(d, now, byId[d.dose.medicationId]), look(d, now),
+                                onClick = if (isOpen && editable) ({ logFor = d }) else ({ onOpenMed(d.dose.medicationId) }),
+                                onMore = if (isOpen) ({ menuFor = d }) else null)
+                        } })
+                }
+                // As needed: PRN medicines, extra doses logged this day, and a way to log one more.
+                val extras = list.filter { it.dose.scheduledAt == null }
                 val prn = meds.filter { it.med.status == "active" && it.schedule?.schedule?.kind == "prn" }
-                if (prn.isNotEmpty()) {
+                if (date == today || extras.isNotEmpty()) {
                     SectionHeader(stringResource(R.string.as_needed_section))
-                    GroupedList(rows = prn.map { m -> {
-                        val amount = 1.0
-                        DoseRow(
-                            DoseRowModel(Format.medTitle(m.med.name, m.med.strength, m.med.strengthUnit), stringResource(R.string.as_needed_sub, Format.amount(amount, m.med.doseUnit)),
-                                ChipStatus.Upcoming, DoseTrailing.CheckButton),
-                            onClick = { onOpenMed(m.med.id) }, onTake = { scope.launch { repo.logDose(m.med.id, amount) } },
-                        )
-                    } })
+                    val rows = mutableListOf<@Composable () -> Unit>()
+                    extras.forEach { d -> rows += {
+                        Box(Modifier.padding(horizontal = Space[4])) {
+                            DoseItem(Format.medTitle(d.medName, d.strength, d.strengthUnit),
+                                stringResource(R.string.taken_at, Format.time(d.dose.actionAt ?: now)) + " · " + Format.amount(d.dose.amount, d.doseUnit),
+                                DoseLook.Taken, onClick = { onOpenMed(d.dose.medicationId) }, onMore = null)
+                        }
+                    } }
+                    if (date == today) prn.forEach { m -> rows += {
+                        Box(Modifier.padding(horizontal = Space[4])) {
+                            DoseItem(Format.medTitle(m.med.name, m.med.strength, m.med.strengthUnit), stringResource(R.string.as_needed_sub, Format.amount(1.0, m.med.doseUnit)),
+                                DoseLook.Open, onClick = { scope.launch { repo.logDose(m.med.id, 1.0) } }, onMore = null)
+                        }
+                    } }
+                    if (date == today) rows += {
+                        Row(Modifier.fillMaxWidth().clickable { pickExtra = true }.padding(Space[4]), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Add, null, tint = AppTheme.colors.accent, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(Space[2]))
+                            Text(stringResource(R.string.log_extra), style = AppTheme.type.label, color = AppTheme.colors.accent)
+                        }
+                    }
+                    GroupedList(rows = rows)
                 }
             }
         }
     }
+    if (medCount != 0) ExtendedFloatingActionButton(
+        onClick = onAddMedicine, containerColor = AppTheme.colors.accent, contentColor = AppTheme.colors.onAccent,
+        shape = RoundedCornerShape(Radius.lg),
+        icon = { Icon(Icons.Rounded.Add, null) }, text = { Text(stringResource(R.string.action_add_medicine), style = AppTheme.type.label) },
+        modifier = Modifier.align(Alignment.BottomEnd).padding(Space[4]),
+    )
+    }
+}
+
+private fun frequency(m: com.medreminder.app.data.MedicationFull) = Format.scheduleSummary(m).substringBefore(" · ")
+
+private fun doseDetail(d: DoseWithMed) = listOfNotNull(d.dose.scheduledAt?.let(Format::time), Format.amount(d.dose.amount, d.doseUnit), Format.meal(d.mealInstruction)).joinToString(" · ")
+
+private fun look(d: DoseWithMed, now: Long) = when {
+    d.dose.status == DoseStatus.TAKEN -> DoseLook.Taken
+    d.dose.status == DoseStatus.SKIPPED -> DoseLook.Skipped
+    d.dose.status == DoseStatus.MISSED -> DoseLook.Missed
+    d.dose.status == DoseStatus.SNOOZED -> DoseLook.Snoozed
+    isDue(d, now) -> DoseLook.Due
+    else -> DoseLook.Open
 }
 
 @Composable
-private fun Header(p: ProfileEntity?, onSwitch: () -> Unit) {
+private fun rowDetail(d: DoseWithMed, now: Long, m: com.medreminder.app.data.MedicationFull?): String {
+    val base = listOfNotNull(Format.amount(d.dose.amount, d.doseUnit), Format.meal(d.mealInstruction) ?: m?.let(::frequency)).joinToString(" · ")
+    return when {
+        d.dose.status == DoseStatus.TAKEN -> stringResource(R.string.taken_at, Format.time(d.dose.actionAt ?: now))
+        d.dose.status == DoseStatus.SKIPPED -> stringResource(R.string.status_skipped) + " · " + base
+        d.dose.status == DoseStatus.MISSED -> stringResource(R.string.status_missed) + " · " + base
+        d.dose.status == DoseStatus.SNOOZED -> stringResource(R.string.snoozed_until_time, Format.time(d.dose.fireAt ?: now))
+        isDue(d, now) -> stringResource(R.string.status_due) + " · " + base
+        isMuted(d) -> stringResource(R.string.alarm_muted) + " · " + base
+        else -> base
+    }
+}
+
+/** "Log extra dose": pick any active medicine; it is recorded now and never counts against adherence. */
+@Composable
+private fun ExtraDosePicker(meds: List<com.medreminder.app.data.MedicationFull>, onPick: (com.medreminder.app.data.MedicationFull) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.log_extra_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space[2])) {
+                meds.forEach { m -> OptionRow(Format.medTitle(m.med.name, m.med.strength, m.med.strengthUnit), false, { onPick(m) },
+                    subtitle = Format.amount(m.schedule?.times?.firstOrNull()?.amount ?: 1.0, m.med.doseUnit)) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun Header(p: ProfileEntity?, title: String, onSwitch: () -> Unit, onOpenSettings: () -> Unit) {
     val app = LocalContext.current.applicationContext as App
     val profiles by app.container.repo.observeProfiles().collectAsStateWithLifecycle(initialValue = emptyList())
-    Row(Modifier.fillMaxWidth().padding(top = Space[4]), verticalAlignment = Alignment.CenterVertically) {
-        if (p != null) {
+    Row(Modifier.fillMaxWidth().padding(top = Space[4]), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space[2])) {
+        Text(title, style = AppTheme.type.headlineLg, color = AppTheme.colors.text, modifier = Modifier.weight(1f).semantics { heading() })
+        // Several people or pets: show whose day this is, tap to switch.
+        if (p != null && profiles.size > 1) {
             val (bg, _) = avatarColors(AppTheme.colors, profiles.indexOfFirst { it.id == p.id }.coerceAtLeast(0))
             ProfilePill(selfLabel(p), avatarLabel(p), bg, onClick = onSwitch)
         }
-        Spacer(Modifier.weight(1f))
         val scope = rememberCoroutineScope()
         val settings by app.container.settings.flow.collectAsStateWithLifecycle(initialValue = null)
         val on = settings?.soundOn != false
         AppIconButton(if (on) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
             stringResource(if (on) R.string.sound_on else R.string.sound_off), onClick = { scope.launch { app.container.settings.setSoundOn(!on) } })
+        AppIconButton(Icons.Outlined.Settings, stringResource(R.string.settings_title), onOpenSettings)
     }
 }
 
@@ -160,7 +297,7 @@ private fun isMuted(d: DoseWithMed) = d.dose.kind == "scheduled" && d.dose.statu
 
 /** Long-press on an open dose: take now, skip, or mute / unmute just this alarm. */
 @Composable
-private fun DoseMenu(d: DoseWithMed, onDismiss: () -> Unit) {
+private fun DoseMenu(d: DoseWithMed, onOpenMed: () -> Unit, onDismiss: () -> Unit) {
     val repo = (LocalContext.current.applicationContext as App).container.repo
     val scope = rememberCoroutineScope()
     fun go(block: suspend () -> Unit) { scope.launch { block() }; onDismiss() }
@@ -173,6 +310,7 @@ private fun DoseMenu(d: DoseWithMed, onDismiss: () -> Unit) {
                 com.medreminder.app.ui.components.OptionRow(stringResource(R.string.action_skip), false, { go { repo.skip(listOf(d.dose.id), "today") } })
                 com.medreminder.app.ui.components.OptionRow(stringResource(if (isMuted(d)) R.string.unmute_alarm else R.string.action_mute), false,
                     { go { repo.setMuted(d.dose.id, !isMuted(d)) } })
+                com.medreminder.app.ui.components.OptionRow(stringResource(R.string.open_med), false, { onDismiss(); onOpenMed() })
             }
         },
         confirmButton = {},
@@ -182,22 +320,6 @@ private fun DoseMenu(d: DoseWithMed, onDismiss: () -> Unit) {
 
 private fun isDue(d: DoseWithMed, now: Long) =
     d.dose.status == DoseStatus.RINGING || (d.dose.status == DoseStatus.UPCOMING && (d.dose.scheduledAt ?: Long.MAX_VALUE) <= now)
-
-@Composable
-private fun rowModel(d: DoseWithMed, now: Long): DoseRowModel {
-    val title = Format.medTitle(d.medName, d.strength, d.strengthUnit)
-    val time = d.dose.scheduledAt?.let(Format::time).orEmpty()
-    val detail = listOfNotNull(time, Format.amount(d.dose.amount, d.doseUnit), Format.meal(d.mealInstruction)).joinToString(" · ")
-    return when {
-        d.dose.status == DoseStatus.TAKEN -> DoseRowModel(title, stringResource(R.string.taken_at, Format.time(d.dose.actionAt ?: now)), ChipStatus.Taken, DoseTrailing.Pill)
-        d.dose.status == DoseStatus.SKIPPED -> DoseRowModel(title, detail, ChipStatus.Skipped, DoseTrailing.Pill)
-        d.dose.status == DoseStatus.MISSED -> DoseRowModel(title, detail, ChipStatus.Missed, DoseTrailing.Pill)
-        d.dose.status == DoseStatus.SNOOZED -> DoseRowModel(title, stringResource(R.string.snoozed_until_time, Format.time(d.dose.fireAt ?: now)), ChipStatus.Snoozed, DoseTrailing.CheckButton)
-        isDue(d, now) -> DoseRowModel(title, detail, ChipStatus.Due, DoseTrailing.CheckButton)
-        isMuted(d) -> DoseRowModel(title, stringResource(R.string.alarm_muted) + " · " + detail, ChipStatus.Upcoming, DoseTrailing.Time, time = time)
-        else -> DoseRowModel(title, detail, ChipStatus.Upcoming, DoseTrailing.Time, time = time)
-    }
-}
 
 /**
  * Due mode: the doses ringing / due / snoozed now, counting down to the next ring.
@@ -215,6 +337,7 @@ private fun Hero(
     val active = dueNow.ifEmpty { snoozed }
     val isSnoozedGroup = dueNow.isEmpty() && snoozed.isNotEmpty()
     val next = list.filter { it.dose.status == DoseStatus.UPCOMING && (it.dose.scheduledAt ?: 0) > now }.minByOrNull { it.dose.scheduledAt!! }
+    if (active.isEmpty()) return // nothing ringing: the time cards below say what is next
     val group = active.ifEmpty { next?.let { n -> list.filter { it.dose.status == DoseStatus.UPCOMING && it.dose.scheduledAt == n.dose.scheduledAt } } ?: emptyList() }
     if (group.isEmpty()) return
     val due = active.isNotEmpty()

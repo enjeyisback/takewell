@@ -1,6 +1,7 @@
 package com.medreminder.app.data
 
 import androidx.room.withTransaction
+import com.medreminder.app.domain.Occurrence
 import com.medreminder.app.domain.ScheduleEngine
 import com.medreminder.app.domain.ScheduleSpec
 import com.medreminder.app.domain.TimeSpec
@@ -150,15 +151,29 @@ class DoseRepository(
         meds.active().forEach { doses.deleteFutureUpcoming(it.id, t); generateFor(it) }
     }
 
-    private suspend fun generateFor(med: MedicationEntity) {
-        if (med.status != "active") return
-        val sched = meds.schedule(med.id) ?: return
+    private suspend fun specFor(med: MedicationEntity): Pair<ScheduleSpec, List<TimeSpec>>? {
+        val sched = meds.schedule(med.id) ?: return null
         val times = meds.times(sched.id).map { TimeSpec(LocalTime.parse(it.localTime), it.amount) }
-        val spec = ScheduleSpec(
+        return ScheduleSpec(
             sched.kind, LocalDate.parse(sched.startDate), sched.endDate?.let(LocalDate::parse),
             sched.intervalN, sched.weekdaysMask, sched.cycleOnDays, sched.cycleOffDays,
             meds.steps(sched.id).map { it.durationDays to it.amount },
-        )
+        ) to times
+    }
+
+    /** Doses a future day will have, computed but not stored (rows exist only [WINDOW_DAYS] ahead). Read-only. */
+    suspend fun previewDay(profileId: String, date: LocalDate): List<Pair<MedicationEntity, Occurrence>> {
+        val z = zone()
+        val from = date.atStartOfDay(z).toInstant(); val to = date.plusDays(1).atStartOfDay(z).toInstant()
+        return meds.active().filter { it.profileId == profileId && it.status == "active" }.flatMap { med ->
+            val (spec, times) = specFor(med) ?: return@flatMap emptyList()
+            ScheduleEngine.occurrences(spec, times, from, to, z).map { med to it }
+        }.sortedBy { it.second.at }
+    }
+
+    private suspend fun generateFor(med: MedicationEntity) {
+        if (med.status != "active") return
+        val (spec, times) = specFor(med) ?: return
         val t = now()
         val z = zone()
         val from = Instant.ofEpochMilli(t - 60_000)

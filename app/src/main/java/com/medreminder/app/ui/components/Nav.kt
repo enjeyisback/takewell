@@ -12,15 +12,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Today
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Medication
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -38,14 +41,15 @@ import com.medreminder.app.ui.theme.Size
 
 enum class Tab(val label: Int, val icon: ImageVector, val iconSelected: ImageVector) {
     Today(R.string.tab_today, Icons.Outlined.Today, Icons.Filled.Today),
-    Record(R.string.tab_record, Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
+    Meds(R.string.tab_meds, Icons.Outlined.Medication, Icons.Filled.Medication),
+    Record(R.string.tab_record, Icons.Outlined.BarChart, Icons.Filled.BarChart),
     Health(R.string.tab_health, Icons.Outlined.FavoriteBorder, Icons.Filled.Favorite),
-    Care(R.string.tab_care, Icons.Outlined.Group, Icons.Filled.Group),
+    Care(R.string.tab_me, Icons.Outlined.Person, Icons.Filled.Person),
 }
 
-/** Five slots like the sample: Today · Record · (+) · Health · Care. Selected = accent + filled icon. */
+/** Five tabs: Today · Meds · Progress · Health · Me. Selected = accent + filled icon on a soft pill. */
 @Composable
-fun AppBottomNav(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
+fun AppBottomNav(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
     val c = AppTheme.colors
     Surface(color = c.surface, modifier = modifier.fillMaxWidth()) {
         Column {
@@ -54,13 +58,7 @@ fun AppBottomNav(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit, modi
                 Modifier.fillMaxWidth().navigationBarsPadding().height(Size.bottomNav).padding(horizontal = 8.dp).selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                NavItem(Tab.Today, selected, onSelect)
-                NavItem(Tab.Record, selected, onSelect)
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    AppIconButton(Icons.Rounded.Add, stringResource(R.string.action_add_medicine), onAdd, style = IconButtonStyle.Filled)
-                }
-                NavItem(Tab.Health, selected, onSelect)
-                NavItem(Tab.Care, selected, onSelect)
+                Tab.entries.forEach { NavItem(it, selected, onSelect) }
             }
         }
     }
@@ -76,7 +74,10 @@ private fun androidx.compose.foundation.layout.RowScope.NavItem(tab: Tab, select
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(if (isSel) tab.iconSelected else tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+        Box(
+            Modifier.background(if (isSel) c.accentSoft else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (isSel) tab.iconSelected else tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp)) }
         Text(stringResource(tab.label), style = AppTheme.type.labelSm, color = color)
     }
 }

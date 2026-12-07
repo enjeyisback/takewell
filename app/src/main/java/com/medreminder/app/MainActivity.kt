@@ -54,8 +54,8 @@ object Routes {
     const val EDIT = "med/{id}/edit"
     fun med(id: String) = "med/$id"
     fun edit(id: String) = "med/$id/edit"
-    fun of(tab: Tab) = when (tab) { Tab.Today -> TODAY; Tab.Record -> RECORD; Tab.Health -> HEALTH; Tab.Care -> CARE }
-    fun tabOf(route: String?) = when (route) { TODAY -> Tab.Today; RECORD -> Tab.Record; HEALTH -> Tab.Health; CARE -> Tab.Care; else -> null }
+    fun of(tab: Tab) = when (tab) { Tab.Today -> TODAY; Tab.Meds -> MEDS; Tab.Record -> RECORD; Tab.Health -> HEALTH; Tab.Care -> CARE }
+    fun tabOf(route: String?) = when (route) { TODAY -> Tab.Today; MEDS -> Tab.Meds; RECORD -> Tab.Record; HEALTH -> Tab.Health; CARE -> Tab.Care; else -> null }
 }
 
 class MainActivity : ComponentActivity() {
@@ -90,6 +90,12 @@ private fun AppRoot() {
     val start = settings?.let { if (it.onboarded) Routes.TODAY else Routes.WELCOME } ?: return // first frame: settings load from disk
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
+    fun goTab(t: Tab) = nav.navigate(Routes.of(t)) {
+        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+
     Column(Modifier.fillMaxSize().background(AppTheme.colors.bg)) {
         NavHost(nav, startDestination = remember { start }, modifier = Modifier.weight(1f)) {
             composable(Routes.WELCOME) {
@@ -98,32 +104,20 @@ private fun AppRoot() {
                     nav.navigate(Routes.TODAY) { popUpTo(Routes.WELCOME) { inclusive = true } }
                 })
             }
-            composable(Routes.TODAY) { TodayScreen(onAddMedicine = { nav.navigate(Routes.ADD) }, onOpenMed = { nav.navigate(Routes.med(it)) }) }
+            composable(Routes.TODAY) { TodayScreen(onAddMedicine = { nav.navigate(Routes.ADD) }, onOpenMed = { nav.navigate(Routes.med(it)) }, onOpenSettings = { nav.navigate(Routes.SETTINGS) }) }
             composable(Routes.RECORD) { RecordScreen() }
             composable(Routes.HEALTH) { HealthScreen(onViewAll = { nav.navigate("health/${it.key}") }) }
             composable("health/{kind}") { e -> HealthHistoryScreen(e.arguments?.getString("kind")!!, onBack = { nav.popBackStack() }) }
             composable(Routes.CARE) {
-                CareScreen(onOpenMeds = { nav.navigate(Routes.MEDS) }, onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                CareScreen(onOpenMeds = { goTab(Tab.Meds) }, onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                     onSwitched = { nav.navigate(Routes.TODAY) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true } })
             }
             composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.ADD) { AddMedicationScreen(onDone = { nav.popBackStack() }) }
-            composable(Routes.MEDS) { MedicinesScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.med(it)) }, onAdd = { nav.navigate(Routes.ADD) }) }
+            composable(Routes.MEDS) { MedicinesScreen(onOpen = { nav.navigate(Routes.med(it)) }, onAdd = { nav.navigate(Routes.ADD) }) }
             composable(Routes.MED) { e -> val id = e.arguments?.getString("id")!!; MedicationDetailScreen(id, onBack = { nav.popBackStack() }, onEdit = { nav.navigate(Routes.edit(id)) }) }
             composable(Routes.EDIT) { e -> AddMedicationScreen(medId = e.arguments?.getString("id"), onDone = { nav.popBackStack() }) }
         }
-        if (tab != null) {
-            AppBottomNav(
-                selected = tab,
-                onSelect = { t ->
-                    nav.navigate(Routes.of(t)) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-                onAdd = { nav.navigate(Routes.ADD) },
-            )
-        }
+        if (tab != null) AppBottomNav(selected = tab, onSelect = ::goTab)
     }
 }

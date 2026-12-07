@@ -1,6 +1,38 @@
 package com.medreminder.app.ui.addmed
 
 import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Air
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Medication
+import androidx.compose.material.icons.outlined.LocalDrink
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Vaccines
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.medreminder.app.ui.components.AppIconButton
+import com.medreminder.app.ui.theme.Radius
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -157,134 +189,91 @@ fun AddMedicationScreen(medId: String? = null, onDone: () -> Unit) {
     var editing by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
     var showErrors by remember { mutableStateOf(false) }
+    var step by remember { mutableIntStateOf(0) }
+    var added by remember { mutableStateOf<String?>(null) }
 
     val strengthBad = form.strength.isNotBlank() && form.strength.replace(',', '.').toDoubleOrNull() == null
     val stockBad = form.stock && form.stockQty.replace(',', '.').toDoubleOrNull() == null
     val daysBad = form.kind == "weekdays" && form.weekdays.none { it }
-    val valid = form.name.isNotBlank() && !strengthBad && !stockBad && !daysBad
+    val stepValid = when (step) { 0 -> form.name.isNotBlank() && !strengthBad; 1 -> !daysBad; else -> !stockBad }
+    val back = { if (step > 0) { step--; showErrors = false } else onDone() }
+    BackHandler(onBack = back)
 
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
-            .verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
-        verticalArrangement = Arrangement.spacedBy(Space[4]),
-    ) {
-        StepHeader(1, 1, onBack = onDone)
-        Text(stringResource(if (medId == null) R.string.add_title else R.string.edit_title), style = AppTheme.type.headlineLg, color = c.text, modifier = Modifier.semantics { heading() })
-
-        AppTextField(form.name, { f = form.copy(name = it) }, stringResource(R.string.field_name), Modifier.fillMaxWidth(),
-            placeholder = stringResource(R.string.field_name_hint), error = if (showErrors && form.name.isBlank()) stringResource(R.string.err_name) else null,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
-        AppTextField(form.strength, { f = form.copy(strength = it) }, stringResource(R.string.field_strength), Modifier.fillMaxWidth(),
-            suffix = STRENGTH_UNITS[form.strengthUnit], error = if (strengthBad) stringResource(R.string.err_number) else null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-        ChoiceChips(STRENGTH_UNITS, { it == form.strengthUnit }, { f = form.copy(strengthUnit = it) })
-
-        Label(stringResource(R.string.label_form))
-        ChoiceChips(DOSE_UNITS.map { it.replaceFirstChar(Char::uppercase) }, { it == form.doseUnit }, { f = form.copy(doseUnit = it) })
-
-        Label(stringResource(R.string.label_how_often))
-        PillTabs(listOf(stringResource(R.string.freq_daily), stringResource(R.string.freq_periodic), stringResource(R.string.freq_prn)), form.tab, { f = form.copy(tab = it) })
-
-        when (form.tab) {
-            0 -> Column(verticalArrangement = Arrangement.spacedBy(Space[3])) {
-                listOf(R.string.times_1, R.string.times_2, R.string.times_3, R.string.times_more).forEachIndexed { i, res ->
-                    OptionRow(stringResource(res), form.perDay == i, { f = form.copy(perDay = i, times = DEFAULT_TIMES[i].map(LocalTime::parse)) })
-                }
-            }
-            1 -> Column(verticalArrangement = Arrangement.spacedBy(Space[3])) {
-                listOf(R.string.periodic_every_n, R.string.periodic_days, R.string.periodic_cycle).forEachIndexed { i, res ->
-                    OptionRow(stringResource(res), form.periodic == i, { f = form.copy(periodic = i) })
-                }
-                when (form.periodic) {
-                    0 -> {
-                        val units = listOf(R.string.unit_hours, R.string.unit_days, R.string.unit_weeks, R.string.unit_months).map { stringResource(it) }
-                        ChoiceChips(units, { it == form.intervalUnit }, { f = form.copy(intervalUnit = it, intervalN = if (it == 0) 8.0 else 2.0) })
-                        Stepper(form.intervalN, { f = form.copy(intervalN = it) }, min = if (form.intervalUnit == 0) 1.0 else 2.0,
-                            max = if (form.intervalUnit == 0) 24.0 else 90.0, unit = units[form.intervalUnit], label = stringResource(R.string.label_every))
-                    }
-                    1 -> {
-                        ChoiceChips(listOf("M", "T", "W", "T", "F", "S", "S"), { form.weekdays[it] },
-                            { i -> f = form.copy(weekdays = form.weekdays.toMutableList().also { it[i] = !it[i] }) },
-                            a11yLabels = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"))
-                        if (daysBad) Text(stringResource(R.string.err_days), style = AppTheme.type.bodySm, color = c.danger)
-                    }
-                    else -> Row(horizontalArrangement = Arrangement.spacedBy(Space[3]), verticalAlignment = Alignment.CenterVertically) {
-                        Stepper(form.cycleOn, { f = form.copy(cycleOn = it) }, min = 1.0, max = 90.0, unit = stringResource(R.string.unit_on), label = stringResource(R.string.label_days_on))
-                        Stepper(form.cycleOff, { f = form.copy(cycleOff = it) }, min = 1.0, max = 90.0, unit = stringResource(R.string.unit_off), label = stringResource(R.string.label_days_off))
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+        WizardHeader(step, STEPS, onBack = back)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
+            verticalArrangement = Arrangement.spacedBy(Space[4]),
+        ) {
+            when (step) {
+                0 -> {
+                    Title(stringResource(if (medId == null) R.string.wiz_name_q else R.string.edit_title))
+                    AppTextField(form.name, { f = form.copy(name = it) }, stringResource(R.string.field_name), Modifier.fillMaxWidth(),
+                        placeholder = stringResource(R.string.field_name_hint), error = if (showErrors && form.name.isBlank()) stringResource(R.string.err_name) else null,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+                    AppTextField(form.strength, { f = form.copy(strength = it) }, stringResource(R.string.field_strength), Modifier.fillMaxWidth(),
+                        suffix = STRENGTH_UNITS[form.strengthUnit], error = if (strengthBad) stringResource(R.string.err_number) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    ChoiceChips(STRENGTH_UNITS, { it == form.strengthUnit }, { f = form.copy(strengthUnit = it) })
+                    Label(stringResource(R.string.wiz_form_label))
+                    FORMS.forEachIndexed { i, (label, icon) ->
+                        IconOptionRow(stringResource(label), icon, form.doseUnit == i, { f = form.copy(doseUnit = i) })
                     }
                 }
-            }
-            else -> Text(stringResource(R.string.prn_note), style = AppTheme.type.bodySm, color = c.textMuted)
-        }
-
-        if (form.tab != 2) {
-            Label(stringResource(if (form.hourly) R.string.label_first_dose else R.string.label_times))
-            (if (form.hourly) form.times.take(1) else form.times).forEachIndexed { i, t ->
-                TimeChip(Format.localTime(t), Format.amount(form.amountAt(t), DOSE_UNITS[form.doseUnit]), { editing = i },
-                    Modifier.fillMaxWidth(), isError = form.times.count { it == t } > 1)
-            }
-            if (!form.hourly && (form.tab == 1 || form.perDay == 3)) {
-                AppButton(stringResource(R.string.add_time), { f = form.copy(times = form.times + (form.times.max().plusHours(1))) },
-                    variant = ButtonVariant.Tonal, size = ButtonSize.Sm, icon = Icons.Rounded.Add)
-            }
-        }
-        Stepper(form.amount, { f = form.copy(amount = it, perTime = emptyMap()) }, min = 0.5, max = 20.0, step = 0.5, unit = DOSE_UNITS[form.doseUnit], label = stringResource(R.string.label_amount))
-        if (form.perTime.isNotEmpty()) Text(stringResource(R.string.per_time_note), style = AppTheme.type.bodySm, color = c.textMuted)
-        if (form.tab != 2) {
-            SettingsRow(stringResource(R.string.taper), SettingsRowKind.Toggle, subtitle = stringResource(R.string.taper_sub),
-                checked = form.taper, onCheckedChange = { f = form.copy(taper = it) })
-            if (form.taper) {
-                form.steps.forEachIndexed { i, (days, amt) ->
-                    Text(stringResource(R.string.taper_phase, i + 1), style = AppTheme.type.label, color = c.text)
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space[3]), verticalAlignment = Alignment.CenterVertically) {
-                        Stepper(days, { v -> f = form.copy(steps = form.steps.toMutableList().also { it[i] = v to amt }) }, min = 1.0, max = 90.0,
-                            unit = stringResource(R.string.unit_days), label = stringResource(R.string.taper_days))
-                        Stepper(amt, { v -> f = form.copy(steps = form.steps.toMutableList().also { it[i] = days to v }) }, min = 0.5, max = 20.0, step = 0.5,
-                            unit = DOSE_UNITS[form.doseUnit], label = stringResource(R.string.label_amount))
+                1 -> ScheduleStep(form, { f = it }, daysBad, onEditTime = { editing = it })
+                else -> {
+                    Title(stringResource(R.string.wiz_extra_q))
+                    Text(stringResource(R.string.wiz_extra_sub), style = AppTheme.type.bodySm, color = c.textMuted)
+                    DetailCard(stringResource(R.string.label_meal), Icons.Outlined.Restaurant, form.meal != 0) {
+                        ChoiceChips(listOf(R.string.meal_none, R.string.meal_before, R.string.meal_with, R.string.meal_after, R.string.meal_empty).map { stringResource(it) },
+                            { it == form.meal }, { f = form.copy(meal = it) })
+                    }
+                    DetailCard(stringResource(R.string.field_notes), Icons.Outlined.EditNote, form.notes.isNotBlank()) {
+                        AppTextField(form.notes, { f = form.copy(notes = it) }, stringResource(R.string.field_notes), Modifier.fillMaxWidth(), singleLine = false,
+                            placeholder = stringResource(R.string.field_notes_hint))
+                    }
+                    DetailCard(stringResource(R.string.track_stock), Icons.Outlined.Inventory2, form.stock, onOpen = { f = form.copy(stock = true) }) {
+                        SettingsRow(stringResource(R.string.track_stock), SettingsRowKind.Toggle, subtitle = stringResource(R.string.track_stock_sub),
+                            checked = form.stock, onCheckedChange = { f = form.copy(stock = it) })
+                        if (form.stock) {
+                            AppTextField(form.stockQty, { f = form.copy(stockQty = it) }, stringResource(R.string.field_stock), Modifier.fillMaxWidth(),
+                                suffix = DOSE_UNITS[form.doseUnit] + "s", error = if (stockBad && showErrors) stringResource(R.string.err_number) else null,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            Stepper(form.stockLow, { f = form.copy(stockLow = it) }, min = 0.0, max = 200.0, unit = stringResource(R.string.unit_left), label = stringResource(R.string.label_remind_at))
+                        }
+                    }
+                    if (form.tab != 2) DetailCard(stringResource(R.string.taper), Icons.AutoMirrored.Outlined.TrendingDown, form.taper, onOpen = { f = form.copy(taper = true) }) {
+                        TaperEditor(form) { f = it }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(Space[2])) {
-                    AppButton(stringResource(R.string.taper_add), { f = form.copy(steps = form.steps + (3.0 to (form.steps.lastOrNull()?.second ?: 1.0))) },
-                        variant = ButtonVariant.Tonal, size = ButtonSize.Sm, icon = Icons.Rounded.Add)
-                    if (form.steps.size > 1) AppButton(stringResource(R.string.taper_remove), { f = form.copy(steps = form.steps.dropLast(1)) },
-                        variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
-                }
-                Text(stringResource(R.string.taper_total, form.steps.sumOf { it.first }.toInt()), style = AppTheme.type.bodySm, color = c.textMuted)
             }
         }
-        if (form.tab == 0 && form.times.size > 1) {
-            SettingsRow(stringResource(R.string.keep_spacing), SettingsRowKind.Toggle, subtitle = stringResource(R.string.keep_spacing_sub),
-                checked = form.keepSpacing, onCheckedChange = { f = form.copy(keepSpacing = it) })
-        }
-
-        Label(stringResource(R.string.label_meal))
-        ChoiceChips(listOf(R.string.meal_none, R.string.meal_before, R.string.meal_with, R.string.meal_after, R.string.meal_empty).map { stringResource(it) },
-            { it == form.meal }, { f = form.copy(meal = it) })
-
-        AppTextField(form.notes, { f = form.copy(notes = it) }, stringResource(R.string.field_notes), Modifier.fillMaxWidth(), singleLine = false,
-            placeholder = stringResource(R.string.field_notes_hint))
-
-        SettingsRow(stringResource(R.string.track_stock), SettingsRowKind.Toggle, subtitle = stringResource(R.string.track_stock_sub),
-            checked = form.stock, onCheckedChange = { f = form.copy(stock = it) })
-        if (form.stock) {
-            AppTextField(form.stockQty, { f = form.copy(stockQty = it) }, stringResource(R.string.field_stock), Modifier.fillMaxWidth(),
-                suffix = DOSE_UNITS[form.doseUnit] + "s", error = if (stockBad && showErrors) stringResource(R.string.err_number) else null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            Stepper(form.stockLow, { f = form.copy(stockLow = it) }, min = 0.0, max = 200.0, unit = stringResource(R.string.unit_left), label = stringResource(R.string.label_remind_at))
-        }
-
-        AppButton(stringResource(R.string.save_medicine), onClick = {
+        AppButton(stringResource(if (step < STEPS - 1) R.string.action_next else R.string.save_medicine), onClick = {
             showErrors = true
-            if (!valid || saving) return@AppButton
+            if (!stepValid || saving) return@AppButton
+            showErrors = false
+            if (step < STEPS - 1) { step++; return@AppButton }
             saving = true
             scope.launch {
                 if (medId == null) {
                     val profile = app.container.activeProfile.value ?: repo.ensureSelf()
                     repo.createMedication(profile.id, form.toNew())
-                } else repo.updateMedication(medId, form.toNew())
-                onDone()
+                    saving = false
+                    added = form.name.trim()
+                } else { repo.updateMedication(medId, form.toNew()); onDone() }
             }
-        }, fullWidth = true, loading = saving)
+        }, fullWidth = true, loading = saving, modifier = Modifier.padding(Space[4]))
+    }
+
+    added?.let { name ->
+        AlertDialog(
+            onDismissRequest = onDone,
+            icon = { Icon(Icons.Rounded.CheckCircle, null, tint = c.accent) },
+            title = { Text(stringResource(R.string.added_title, name)) },
+            text = { Text(stringResource(R.string.added_body)) },
+            confirmButton = { TextButton({ added = null; f = Form(); step = 0 }) { Text(stringResource(R.string.add_another)) } },
+            dismissButton = { TextButton(onDone) { Text(stringResource(R.string.im_done)) } },
+        )
     }
 
     editing?.let { idx ->
@@ -312,6 +301,171 @@ fun AddMedicationScreen(medId: String? = null, onDone: () -> Unit) {
         )
     }
 }
+
+private const val STEPS = 3
+
+/** Dose unit index -> how the form is shown to people. Order matches DOSE_UNITS. */
+private val FORMS = listOf(
+    R.string.form_tablet to Icons.Outlined.Circle,
+    R.string.form_capsule to Icons.Outlined.Medication,
+    R.string.form_liquid to Icons.Outlined.LocalDrink,
+    R.string.form_drops to Icons.Outlined.WaterDrop,
+    R.string.form_inhaler to Icons.Outlined.Air,
+    R.string.form_injection to Icons.Outlined.Vaccines,
+)
+
+/** Step 2: how often, the reminder times and the amount. */
+@Composable
+private fun ScheduleStep(form: Form, set: (Form) -> Unit, daysBad: Boolean, onEditTime: (Int) -> Unit) {
+    val c = AppTheme.colors
+    Title(stringResource(R.string.wiz_schedule_q))
+    PillTabs(listOf(stringResource(R.string.freq_daily), stringResource(R.string.freq_periodic), stringResource(R.string.freq_prn)), form.tab, { set(form.copy(tab = it)) })
+    when (form.tab) {
+        0 -> Column(verticalArrangement = Arrangement.spacedBy(Space[3])) {
+            listOf(R.string.times_1, R.string.times_2, R.string.times_3, R.string.times_more).forEachIndexed { i, res ->
+                OptionRow(stringResource(res), form.perDay == i, { set(form.copy(perDay = i, times = DEFAULT_TIMES[i].map(LocalTime::parse))) })
+            }
+        }
+        1 -> Column(verticalArrangement = Arrangement.spacedBy(Space[3])) {
+            listOf(R.string.periodic_every_n, R.string.periodic_days, R.string.periodic_cycle).forEachIndexed { i, res ->
+                OptionRow(stringResource(res), form.periodic == i, { set(form.copy(periodic = i)) })
+            }
+            when (form.periodic) {
+                0 -> {
+                    val units = listOf(R.string.unit_hours, R.string.unit_days, R.string.unit_weeks, R.string.unit_months).map { stringResource(it) }
+                    ChoiceChips(units, { it == form.intervalUnit }, { set(form.copy(intervalUnit = it, intervalN = if (it == 0) 8.0 else 2.0)) })
+                    Stepper(form.intervalN, { set(form.copy(intervalN = it)) }, min = if (form.intervalUnit == 0) 1.0 else 2.0,
+                        max = if (form.intervalUnit == 0) 24.0 else 90.0, unit = units[form.intervalUnit], label = stringResource(R.string.label_every))
+                }
+                1 -> {
+                    ChoiceChips(listOf("M", "T", "W", "T", "F", "S", "S"), { form.weekdays[it] },
+                        { i -> set(form.copy(weekdays = form.weekdays.toMutableList().also { it[i] = !it[i] })) },
+                        a11yLabels = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"))
+                    if (daysBad) Text(stringResource(R.string.err_days), style = AppTheme.type.bodySm, color = c.danger)
+                }
+                else -> Row(horizontalArrangement = Arrangement.spacedBy(Space[3]), verticalAlignment = Alignment.CenterVertically) {
+                    Stepper(form.cycleOn, { set(form.copy(cycleOn = it)) }, min = 1.0, max = 90.0, unit = stringResource(R.string.unit_on), label = stringResource(R.string.label_days_on))
+                    Stepper(form.cycleOff, { set(form.copy(cycleOff = it)) }, min = 1.0, max = 90.0, unit = stringResource(R.string.unit_off), label = stringResource(R.string.label_days_off))
+                }
+            }
+        }
+        else -> Text(stringResource(R.string.prn_note), style = AppTheme.type.bodySm, color = c.textMuted)
+    }
+    if (form.tab != 2) {
+        Label(stringResource(if (form.hourly) R.string.label_first_dose else R.string.label_times))
+        Surface(shape = RoundedCornerShape(Radius.xl), color = c.surface, border = BorderStroke(1.dp, c.border)) {
+            Column(Modifier.padding(horizontal = Space[4], vertical = Space[1])) {
+                (if (form.hourly) form.times.take(1) else form.times).forEachIndexed { i, t ->
+                    if (i > 0) HorizontalDivider(color = c.border)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.dose_nth, i + 1), style = AppTheme.type.body, color = c.text)
+                            Text(Format.amount(form.amountAt(t), DOSE_UNITS[form.doseUnit]), style = AppTheme.type.bodySm, color = c.textMuted)
+                        }
+                        Surface(onClick = { onEditTime(i) }, shape = RoundedCornerShape(Radius.md),
+                            color = if (form.times.count { it == t } > 1) c.dangerSoft else c.surfaceSunken2) {
+                            Text(Format.localTime(t), style = AppTheme.type.title, color = c.text, modifier = Modifier.padding(horizontal = Space[4], vertical = Space[2]))
+                        }
+                    }
+                }
+            }
+        }
+        if (!form.hourly && (form.tab == 1 || form.perDay == 3)) {
+            AppButton(stringResource(R.string.add_time), { set(form.copy(times = form.times + (form.times.max().plusHours(1)))) },
+                variant = ButtonVariant.Tonal, size = ButtonSize.Sm, icon = Icons.Rounded.Add)
+        }
+    }
+    Stepper(form.amount, { set(form.copy(amount = it, perTime = emptyMap())) }, min = 0.5, max = 20.0, step = 0.5, unit = DOSE_UNITS[form.doseUnit], label = stringResource(R.string.label_amount))
+    if (form.perTime.isNotEmpty()) Text(stringResource(R.string.per_time_note), style = AppTheme.type.bodySm, color = c.textMuted)
+    if (form.tab == 0 && form.times.size > 1) {
+        SettingsRow(stringResource(R.string.keep_spacing), SettingsRowKind.Toggle, subtitle = stringResource(R.string.keep_spacing_sub),
+            checked = form.keepSpacing, onCheckedChange = { set(form.copy(keepSpacing = it)) })
+    }
+}
+
+@Composable
+private fun TaperEditor(form: Form, set: (Form) -> Unit) {
+    val c = AppTheme.colors
+    SettingsRow(stringResource(R.string.taper), SettingsRowKind.Toggle, subtitle = stringResource(R.string.taper_sub),
+        checked = form.taper, onCheckedChange = { set(form.copy(taper = it)) })
+    if (!form.taper) return
+    form.steps.forEachIndexed { i, (days, amt) ->
+        Text(stringResource(R.string.taper_phase, i + 1), style = AppTheme.type.label, color = c.text)
+        Row(horizontalArrangement = Arrangement.spacedBy(Space[3]), verticalAlignment = Alignment.CenterVertically) {
+            Stepper(days, { v -> set(form.copy(steps = form.steps.toMutableList().also { it[i] = v to amt })) }, min = 1.0, max = 90.0,
+                unit = stringResource(R.string.unit_days), label = stringResource(R.string.taper_days))
+            Stepper(amt, { v -> set(form.copy(steps = form.steps.toMutableList().also { it[i] = days to v })) }, min = 0.5, max = 20.0, step = 0.5,
+                unit = DOSE_UNITS[form.doseUnit], label = stringResource(R.string.label_amount))
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(Space[2])) {
+        AppButton(stringResource(R.string.taper_add), { set(form.copy(steps = form.steps + (3.0 to (form.steps.lastOrNull()?.second ?: 1.0)))) },
+            variant = ButtonVariant.Tonal, size = ButtonSize.Sm, icon = Icons.Rounded.Add)
+        if (form.steps.size > 1) AppButton(stringResource(R.string.taper_remove), { set(form.copy(steps = form.steps.dropLast(1))) },
+            variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+    }
+    Text(stringResource(R.string.taper_total, form.steps.sumOf { it.first }.toInt()), style = AppTheme.type.bodySm, color = c.textMuted)
+}
+
+/** [←] then a segmented bar, one segment per step, filled up to the current one. */
+@Composable
+private fun WizardHeader(step: Int, of: Int, onBack: () -> Unit) {
+    val c = AppTheme.colors
+    Column(Modifier.padding(horizontal = Space[4]).padding(top = Space[3], bottom = Space[2]), verticalArrangement = Arrangement.spacedBy(Space[2])) {
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(Space[1])) {
+            repeat(of) { i -> Box(Modifier.weight(1f).height(4.dp).background(if (i <= step) c.accent else c.surfaceSunken2, RoundedCornerShape(2.dp))) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack)
+            Spacer(Modifier.weight(1f))
+            Text(stringResource(R.string.step_of, step + 1, of), style = AppTheme.type.labelSm, color = c.textMuted)
+        }
+    }
+}
+
+/** Pick-one row with an icon tile on the left and a check when selected (medicine form list). */
+@Composable
+private fun IconOptionRow(title: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    val c = AppTheme.colors
+    Surface(
+        shape = RoundedCornerShape(Radius.lg), color = if (selected) c.accentSoft else c.surface,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) c.accent else c.border),
+        modifier = Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick),
+    ) {
+        Row(Modifier.padding(Space[3]), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).background(c.surfaceSunken, RoundedCornerShape(Radius.default)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = c.accent)
+            }
+            Spacer(Modifier.width(Space[4]))
+            Text(title, style = AppTheme.type.title, color = c.text, modifier = Modifier.weight(1f))
+            if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = c.accent)
+        }
+    }
+}
+
+/** Optional detail: icon + title + "Add" button; opens to show its fields. Already-set details start open. */
+@Composable
+private fun DetailCard(title: String, icon: ImageVector, isSet: Boolean, onOpen: () -> Unit = {}, content: @Composable () -> Unit) {
+    val c = AppTheme.colors
+    var open by remember { mutableStateOf(isSet) }
+    Surface(shape = RoundedCornerShape(Radius.xl), color = c.surface, border = BorderStroke(1.dp, c.border), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(Space[4]), verticalArrangement = Arrangement.spacedBy(Space[3])) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).background(c.surfaceSunken, RoundedCornerShape(Radius.default)), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = c.accent)
+                }
+                Spacer(Modifier.width(Space[4]))
+                Text(title, style = AppTheme.type.title, color = c.text, modifier = Modifier.weight(1f))
+                if (!open) AppButton(stringResource(R.string.action_add_short), { open = true; onOpen() }, size = ButtonSize.Sm)
+            }
+            if (open) content()
+        }
+    }
+}
+
+@Composable
+private fun Title(text: String) = Text(text, style = AppTheme.type.headlineLg, color = AppTheme.colors.text,
+    modifier = Modifier.padding(top = Space[2]).semantics { heading() })
 
 @Composable
 private fun Label(text: String) = Text(text, style = AppTheme.type.label, color = AppTheme.colors.text, modifier = Modifier.semantics { heading() })
