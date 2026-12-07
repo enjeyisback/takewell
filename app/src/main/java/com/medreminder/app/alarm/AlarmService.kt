@@ -54,18 +54,22 @@ class AlarmService : Service() {
         )
         if (!started) {
             started = true
-            startSound()
-            val repo = (application as App).container.repo
+            val container = (application as App).container
+            val repo = container.repo
             scope.launch {
-                repo.observeRinging().collectLatest { ringing ->
-                    if (ringing.isEmpty()) stopEverything()
-                    else getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(this@AlarmService, ringing))
+                val settings = container.settings.current()
+                startSound(settings.ringtoneUri, settings.vibrate)
+                launch {
+                    repo.observeRinging().collectLatest { ringing ->
+                        if (ringing.isEmpty()) stopEverything()
+                        else getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(this@AlarmService, ringing, settings.hideNames))
+                    }
                 }
-            }
-            timeout = scope.launch {
-                delay(RING_MINUTES * 60_000L)
-                Log.i(AlarmScheduler.TAG, "unanswered after $RING_MINUTES min")
-                repo.unanswered(reRingMinutes = RE_RING_MINUTES)
+                timeout = launch {
+                    delay(settings.ringMinutes * 60_000L)
+                    Log.i(AlarmScheduler.TAG, "unanswered after ${settings.ringMinutes} min")
+                    repo.unanswered(reRingMinutes = RE_RING_MINUTES)
+                }
             }
         }
         return START_NOT_STICKY
@@ -75,12 +79,13 @@ class AlarmService : Service() {
      * Phone's alarm tone first; if it cannot be played (MIUI's default tone fails with
      * MediaPlayer error -19 on the K20), fall back to the app's own bundled chime.
      */
-    private fun startSound() {
-        val system = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
+    private fun startSound(chosen: String?, vibrate: Boolean) {
+        val system = chosen?.let(android.net.Uri::parse)
+            ?: RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         val bundled = android.net.Uri.parse("android.resource://$packageName/${R.raw.alarm_tone}")
         if (system == null || !play(system, fallback = bundled)) play(bundled, fallback = null)
-        vibrator().vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 700), 0))
+        if (vibrate) vibrator().vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 700), 0))
     }
 
     private fun play(uri: android.net.Uri, fallback: android.net.Uri?): Boolean {
@@ -127,7 +132,7 @@ class AlarmService : Service() {
     companion object {
         const val CHANNEL_ALARMS = "alarms"
         private const val NOTIF_ID = 42
-        const val RING_MINUTES = 2
+        const val RING_MINUTES = 2   // default; Settings → Ring for
         const val RE_RING_MINUTES = 5
 
         fun start(context: Context) = ContextCompat.startForegroundService(context, Intent(context, AlarmService::class.java))
@@ -142,7 +147,7 @@ class AlarmService : Service() {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
 
-        fun buildNotification(context: Context, ringing: List<DoseWithMed>): Notification {
+        fun buildNotification(context: Context, ringing: List<DoseWithMed>, hideNames: Boolean = false): Notification {
             val full = PendingIntent.getActivity(
                 context, 10, Intent(context, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -152,7 +157,8 @@ class AlarmService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val title = context.resources.getQuantityString(R.plurals.alarm_title, maxOf(ringing.size, 1), maxOf(ringing.size, 1))
-            val text = ringing.joinToString(", ") { it.medName }.ifEmpty { context.getString(R.string.alarm_generic) }
+            val text = if (hideNames || ringing.isEmpty()) context.getString(R.string.alarm_generic)
+                else ringing.joinToString(", ") { (if (it.profileIsSelf) "" else "${it.profileName}: ") + it.medName }
             val public = NotificationCompat.Builder(context, CHANNEL_ALARMS)
                 .setSmallIcon(R.drawable.ic_stat_reminder)
                 .setContentTitle(context.getString(R.string.alarm_generic))

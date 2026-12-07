@@ -1,0 +1,188 @@
+package com.medreminder.app.ui.settings
+
+import android.app.Activity
+import android.content.Intent
+import android.media.AudioManager
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.medreminder.app.App
+import com.medreminder.app.R
+import com.medreminder.app.alarm.OemPermissions
+import com.medreminder.app.data.AppSettings
+import com.medreminder.app.ui.Format
+import com.medreminder.app.ui.components.AppCard
+import com.medreminder.app.ui.components.AppIconButton
+import com.medreminder.app.ui.components.OptionRow
+import com.medreminder.app.ui.components.SettingsRow
+import com.medreminder.app.ui.components.SettingsRowKind
+import com.medreminder.app.ui.theme.AppTheme
+import com.medreminder.app.ui.theme.Space
+import kotlinx.coroutines.launch
+
+/** S19 Settings. Values live in DataStore; the ringing service reads them each time it starts. */
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext as App
+    val store = app.container.settings
+    val scope = rememberCoroutineScope()
+    val c = AppTheme.colors
+    val s by store.flow.collectAsStateWithLifecycle(initialValue = AppSettings())
+    var ringDialog by remember { mutableStateOf(false) }
+    var licences by remember { mutableStateOf(false) }
+    var confirmWipe by remember { mutableStateOf(false) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val uri = r.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            scope.launch { store.setRingtone(uri?.toString()) }
+        }
+    }
+    val toneTitle = remember(s.ringtoneUri) {
+        s.ringtoneUri?.let { runCatching { RingtoneManager.getRingtone(context, Uri.parse(it))?.getTitle(context) }.getOrNull() }
+    } ?: stringResource(R.string.tone_default)
+
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
+        verticalArrangement = Arrangement.spacedBy(Space[4]),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(top = Space[5]), verticalAlignment = Alignment.CenterVertically) {
+            AppIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), onBack)
+            Spacer(Modifier.padding(start = Space[2]))
+            Text(stringResource(R.string.settings_title), style = AppTheme.type.headline, color = c.text, modifier = Modifier.semantics { heading() })
+        }
+
+        Group(stringResource(R.string.settings_alarm)) {
+            SettingsRow(stringResource(R.string.alarm_sound), SettingsRowKind.Value, value = toneTitle, onClick = {
+                picker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, s.ringtoneUri?.let(Uri::parse)))
+            })
+            VolumeRow()
+            SettingsRow(stringResource(R.string.vibrate), SettingsRowKind.Toggle, checked = s.vibrate, onCheckedChange = { scope.launch { store.setVibrate(it) } })
+            SettingsRow(stringResource(R.string.ring_for), SettingsRowKind.Value, subtitle = stringResource(R.string.ring_for_sub),
+                value = Format.duration(s.ringMinutes.toLong()), onClick = { ringDialog = true })
+        }
+
+        Group(stringResource(R.string.settings_privacy)) {
+            SettingsRow(stringResource(R.string.hide_names), SettingsRowKind.Toggle, subtitle = stringResource(R.string.hide_names_sub),
+                checked = s.hideNames, onCheckedChange = { scope.launch { store.setHideNames(it) } })
+        }
+
+        Group(stringResource(R.string.settings_reliability)) {
+            if (Build.VERSION.SDK_INT >= 31) SettingsRow(stringResource(R.string.perm_exact_title_short), SettingsRowKind.Navigation, onClick = {
+                context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")))
+            })
+            SettingsRow(stringResource(R.string.battery_opt), SettingsRowKind.Navigation, subtitle = stringResource(R.string.battery_opt_sub), onClick = {
+                OemPermissions.open(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            })
+            if (OemPermissions.isXiaomi) {
+                SettingsRow(stringResource(R.string.perm_miui_lock_title), SettingsRowKind.Navigation, onClick = { OemPermissions.open(context, OemPermissions.permissionEditor(context)) })
+                SettingsRow(stringResource(R.string.perm_miui_autostart_title), SettingsRowKind.Navigation, onClick = { OemPermissions.open(context, OemPermissions.autostart()) })
+            }
+        }
+
+        Group(stringResource(R.string.settings_about)) {
+            SettingsRow(stringResource(R.string.licences), SettingsRowKind.Navigation, onClick = { licences = true })
+            SettingsRow(stringResource(R.string.delete_all), SettingsRowKind.Destructive, subtitle = stringResource(R.string.delete_all_sub), onClick = { confirmWipe = true })
+        }
+    }
+
+    if (ringDialog) AlertDialog(
+        onDismissRequest = { ringDialog = false },
+        title = { Text(stringResource(R.string.ring_for)) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(Space[2])) {
+            listOf(1, 2, 5, 10).forEach { m -> OptionRow(Format.duration(m.toLong()), s.ringMinutes == m, { scope.launch { store.setRingMinutes(m) }; ringDialog = false }) }
+        } },
+        confirmButton = {}, dismissButton = { TextButton({ ringDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+    if (licences) AlertDialog(
+        onDismissRequest = { licences = false },
+        title = { Text(stringResource(R.string.licences)) },
+        text = {
+            val text = remember {
+                context.assets.list("licenses").orEmpty().sorted().joinToString("\n\n————\n\n") { f ->
+                    f.removeSuffix("-OFL.txt") + "\n\n" + context.assets.open("licenses/$f").bufferedReader().readText()
+                }
+            }
+            Text(text, style = AppTheme.type.bodySm, modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()))
+        },
+        confirmButton = { TextButton({ licences = false }) { Text(stringResource(R.string.ok)) } },
+    )
+    if (confirmWipe) AlertDialog(
+        onDismissRequest = { confirmWipe = false },
+        title = { Text(stringResource(R.string.delete_all_confirm_title)) },
+        text = { Text(stringResource(R.string.delete_all_confirm_body)) },
+        confirmButton = { TextButton({
+            scope.launch { app.container.repo.deleteAll(); store.clear(); app.container.repo.ensureSelf(); confirmWipe = false; onBack() }
+        }) { Text(stringResource(R.string.delete_all), color = c.danger) } },
+        dismissButton = { TextButton({ confirmWipe = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun Group(title: String, content: @Composable () -> Unit) {
+    Text(title, style = AppTheme.type.label, color = AppTheme.colors.textMuted, modifier = Modifier.padding(start = Space[1]).semantics { heading() })
+    AppCard(padding = 0.dp) { content() }
+}
+
+/** The phone's alarm-stream volume: the stream every alarm app rings on. */
+@Composable
+private fun VolumeRow() {
+    val context = LocalContext.current
+    val am = remember { context.getSystemService(AudioManager::class.java) }
+    val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+    var v by remember { mutableFloatStateOf(am.getStreamVolume(AudioManager.STREAM_ALARM).toFloat()) }
+    val c = AppTheme.colors
+    val label = stringResource(R.string.alarm_volume)
+    Column(Modifier.padding(horizontal = Space[4], vertical = Space[2])) {
+        Text(label, style = AppTheme.type.body, color = c.text)
+        Slider(
+            value = v, valueRange = 1f..max.toFloat(), steps = (max - 2).coerceAtLeast(0),
+            onValueChange = { v = it; am.setStreamVolume(AudioManager.STREAM_ALARM, it.toInt(), AudioManager.FLAG_PLAY_SOUND) },
+            colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.surfaceSunken2),
+            modifier = Modifier.semantics { contentDescription = label },
+        )
+    }
+}

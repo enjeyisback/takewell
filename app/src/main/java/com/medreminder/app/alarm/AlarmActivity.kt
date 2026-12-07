@@ -76,9 +76,12 @@ class AlarmActivity : ComponentActivity() {
         setContent {
             AppTheme(darkTheme = true) {
                 val ringing by repo.observeRinging().collectAsStateWithLifecycle(initialValue = null)
+                val settings by (application as App).container.settings.flow.collectAsStateWithLifecycle(initialValue = null)
+                val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
                 LaunchedEffect(ringing) { if (ringing?.isEmpty() == true) finish() }
                 AlarmScreen(
                     ringing.orEmpty(),
+                    hideNames = settings?.hideNames == true && locked,
                     onTake = { act { repo.take(it, "alarm") } },
                     onSnooze = { minutes -> act { repo.snooze(it, minutes) } },
                     onSnoozeUntil = { until -> act { repo.snoozeUntil(it, until) } },
@@ -90,7 +93,7 @@ class AlarmActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlarmScreen(ringing: List<DoseWithMed>, onTake: () -> Unit, onSnooze: (Int) -> Unit, onSnoozeUntil: (Long) -> Unit, onSkip: () -> Unit) {
+private fun AlarmScreen(ringing: List<DoseWithMed>, hideNames: Boolean, onTake: () -> Unit, onSnooze: (Int) -> Unit, onSnoozeUntil: (Long) -> Unit, onSkip: () -> Unit) {
     var picker by remember { mutableStateOf(false) }
     val c = AppTheme.colors
     var busy by remember { mutableStateOf(false) }
@@ -114,7 +117,8 @@ private fun AlarmScreen(ringing: List<DoseWithMed>, onTake: () -> Unit, onSnooze
             style = AppTheme.type.headline, color = c.onAlarm,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
         )
-        ringing.forEach { d ->
+        if (hideNames) Text(stringResource(R.string.unlock_to_see), style = AppTheme.type.body, color = c.onAlarmMuted)
+        else ringing.forEach { d ->
             Text((if (d.profileIsSelf) "" else "${d.profileName}: ") + Format.medLine(d), style = AppTheme.type.body, color = c.onAlarmMuted)
         }
         Spacer(Modifier.weight(1f))
