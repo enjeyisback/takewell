@@ -16,6 +16,8 @@ data class ScheduleSpec(
     val weekdaysMask: Int? = null,    // bit0 = Monday ... bit6 = Sunday
     val cycleOnDays: Int? = null,
     val cycleOffDays: Int? = null,
+    /** Tapering phases (days, amount). When present they set the amount, and the schedule ends after the last one. */
+    val steps: List<Pair<Int, Double>> = emptyList(),
 )
 
 data class TimeSpec(val time: LocalTime, val amount: Double)
@@ -39,14 +41,26 @@ object ScheduleEngine {
         val lastDate = to.atZone(zone).toLocalDate().plusDays(1).let { d -> spec.endDate?.let { minOf(it, d) } ?: d }
         while (!date.isAfter(lastDate)) {
             if (matches(spec, date)) {
+                val stepAmount = if (spec.steps.isEmpty()) null else stepAmount(spec, date)
                 for (t in times.sortedBy { it.time }) {
+                    if (spec.steps.isNotEmpty() && stepAmount == null) break // taper finished
                     val at = ZonedDateTime.of(date, t.time, zone).toInstant()
-                    if (!at.isBefore(from) && at.isBefore(to)) out += Occurrence(at, date, t.amount)
+                    if (!at.isBefore(from) && at.isBefore(to)) out += Occurrence(at, date, stepAmount ?: t.amount)
                 }
             }
             date = date.plusDays(1)
         }
         return out.sortedBy { it.at }
+    }
+
+    /** Amount for [date] from the taper phases, or null once every phase is over. */
+    fun stepAmount(spec: ScheduleSpec, date: LocalDate): Double? {
+        var day = ChronoUnit.DAYS.between(spec.startDate, date)
+        for ((days, amount) in spec.steps) {
+            if (day < days) return amount
+            day -= days
+        }
+        return null
     }
 
     fun matches(spec: ScheduleSpec, date: LocalDate): Boolean {

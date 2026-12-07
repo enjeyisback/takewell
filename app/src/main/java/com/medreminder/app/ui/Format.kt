@@ -60,7 +60,7 @@ object Format {
             "cycle" -> "${s.cycleOnDays} days on, ${s.cycleOffDays} off"
             else -> s.kind
         }
-        return "$freq · $times"
+        return "$freq · $times" + if (m.schedule.steps.isNotEmpty()) " · changing dose" else ""
     }
 
     /** "Today", "Yesterday", or "Sat, 5 Dec" for a local_date string. */

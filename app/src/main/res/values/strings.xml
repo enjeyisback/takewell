@@ -241,4 +241,12 @@
     <string name="meal_breakfast">Breakfast</string>
     <string name="meal_lunch">Lunch</string>
     <string name="meal_dinner">Dinner</string>
+    <string name="per_time_note">Some times have their own amount. Tap a time to change it; changing the amount above resets them.</string>
+    <string name="taper">Dose changes over time</string>
+    <string name="taper_sub">For tapering: set how much to take in each phase. Reminders stop after the last phase.</string>
+    <string name="taper_phase">Phase %1$d</string>
+    <string name="taper_days">Days in this phase</string>
+    <string name="taper_add">Add a phase</string>
+    <string name="taper_remove">Remove last</string>
+    <string name="taper_total">%1$d days in total</string>
 </resources>

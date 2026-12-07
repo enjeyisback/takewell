@@ -36,6 +36,7 @@ data class NewMedication(
     val stockQty: Double? = null,
     val stockLowAt: Double? = null,
     val keepDoseSpacing: Boolean = false,
+    val steps: List<Pair<Int, Double>> = emptyList(),   // tapering: (days, amount)
 )
 
 /**
@@ -120,6 +121,7 @@ class DoseRepository(
         meds.insertSchedule(ScheduleEntity(schedId, medId, m.kind, intervalN = m.intervalN, weekdaysMask = m.weekdaysMask,
             cycleOnDays = m.cycleOn, cycleOffDays = m.cycleOff, keepDoseSpacing = m.keepDoseSpacing, startDate = today().toString(), createdAt = t, updatedAt = t))
         meds.insertTimes(m.times.distinctBy { it.first }.map { (time, amt) -> ScheduleTimeEntity(id(), schedId, "%02d:%02d".format(time.hour, time.minute), amt) })
+        if (m.steps.isNotEmpty()) meds.insertSteps(m.steps.mapIndexed { i, (days, amt) -> ScheduleStepEntity(id(), schedId, i, days, amt) })
     }
 
     /** Pause / resume / archive. Archive is how "delete" works: the medicine disappears, its history stays. */
@@ -155,6 +157,7 @@ class DoseRepository(
         val spec = ScheduleSpec(
             sched.kind, LocalDate.parse(sched.startDate), sched.endDate?.let(LocalDate::parse),
             sched.intervalN, sched.weekdaysMask, sched.cycleOnDays, sched.cycleOffDays,
+            meds.steps(sched.id).map { it.durationDays to it.amount },
         )
         val t = now()
         val z = zone()

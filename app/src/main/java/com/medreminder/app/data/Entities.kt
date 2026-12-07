@@ -83,6 +83,40 @@ data class ScheduleTimeEntity(
     val amount: Double = 1.0,
 )
 
+/** Tapering: amounts change by phase, in order. After the last phase the schedule ends. */
+@Entity(
+    tableName = "schedule_step",
+    foreignKeys = [ForeignKey(entity = ScheduleEntity::class, parentColumns = ["id"], childColumns = ["schedule_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("schedule_id", "step_order", unique = true)],
+)
+data class ScheduleStepEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "schedule_id") val scheduleId: String,
+    @ColumnInfo(name = "step_order") val stepOrder: Int,
+    @ColumnInfo(name = "duration_days") val durationDays: Int,
+    val amount: Double,
+)
+
+/** Health tab: one row per reading, typed by kind. BP uses value (systolic) + value2 (diastolic). */
+@Entity(
+    tableName = "health_reading",
+    foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profile_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("profile_id", "kind", "local_date")],
+)
+data class HealthReadingEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "profile_id") val profileId: String,
+    val kind: String,                 // water | mood | sleep | bp | glucose | hba1c | weight | temp | spo2
+    val value: Double,
+    val value2: Double? = null,
+    val unit: String,
+    @ColumnInfo(name = "measured_at") val measuredAt: Long,
+    @ColumnInfo(name = "local_date") val localDate: String,
+    val note: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
 object DoseStatus {
     const val UPCOMING = "upcoming"
     const val RINGING = "ringing"
@@ -139,6 +173,7 @@ data class DoseWithMed(
 data class ScheduleWithTimes(
     @Embedded val schedule: ScheduleEntity,
     @androidx.room.Relation(parentColumn = "id", entityColumn = "schedule_id") val times: List<ScheduleTimeEntity>,
+    @androidx.room.Relation(parentColumn = "id", entityColumn = "schedule_id") val steps: List<ScheduleStepEntity>,
 )
 
 /** A medication with its schedule and times, for the cabinet, detail and edit screens. */

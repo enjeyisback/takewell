@@ -42,6 +42,10 @@ interface MedicationDao {
     @Insert suspend fun insertMed(m: MedicationEntity)
     @Insert suspend fun insertSchedule(s: ScheduleEntity)
     @Insert suspend fun insertTimes(t: List<ScheduleTimeEntity>)
+    @Insert suspend fun insertSteps(s: List<ScheduleStepEntity>)
+
+    @Query("SELECT * FROM schedule_step WHERE schedule_id = :scheduleId ORDER BY step_order")
+    suspend fun steps(scheduleId: String): List<ScheduleStepEntity>
     @Update suspend fun updateMed(m: MedicationEntity)
 
     @Query("DELETE FROM schedule WHERE medication_id = :medId")
@@ -144,15 +148,33 @@ interface DoseDao {
     suspend fun deleteFutureUpcoming(medId: String, after: Long)
 }
 
+@Dao
+interface HealthDao {
+    @Insert suspend fun insert(r: HealthReadingEntity)
+
+    @Query("DELETE FROM health_reading WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("SELECT * FROM health_reading WHERE profile_id = :profileId AND local_date BETWEEN :from AND :to ORDER BY measured_at")
+    fun observeRange(profileId: String, from: String, to: String): Flow<List<HealthReadingEntity>>
+
+    @Query("SELECT * FROM health_reading WHERE profile_id = :profileId AND kind = :kind ORDER BY measured_at DESC LIMIT :limit")
+    fun observeKind(profileId: String, kind: String, limit: Int): Flow<List<HealthReadingEntity>>
+}
+
 @Database(
-    entities = [ProfileEntity::class, MedicationEntity::class, ScheduleEntity::class, ScheduleTimeEntity::class, DoseEntity::class],
-    version = 1,
+    entities = [ProfileEntity::class, MedicationEntity::class, ScheduleEntity::class, ScheduleTimeEntity::class, DoseEntity::class,
+        ScheduleStepEntity::class, HealthReadingEntity::class],
+    version = 2,
     exportSchema = true,
+    // v1 -> v2 only adds tables (tapering steps, health readings): Room generates it from the exported schemas.
+    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun profiles(): ProfileDao
     abstract fun medications(): MedicationDao
     abstract fun doses(): DoseDao
+    abstract fun health(): HealthDao
 
     companion object {
         fun create(context: Context): AppDatabase =

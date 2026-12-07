@@ -80,6 +80,9 @@ private data class Form(
     val cycleOff: Double = 7.0,
     val times: List<LocalTime> = DEFAULT_TIMES[0].map(LocalTime::parse),
     val amount: Double = 1.0,
+    val perTime: Map<LocalTime, Double> = emptyMap(),   // amount overrides for specific times
+    val taper: Boolean = false,
+    val steps: List<Pair<Double, Double>> = listOf(3.0 to 2.0, 3.0 to 1.0), // (days, amount)
     val meal: Int = 0,
     val notes: String = "",
     val stock: Boolean = false,
@@ -89,13 +92,15 @@ private data class Form(
 ) {
     val kind get() = when (tab) { 2 -> "prn"; 0 -> "daily"; else -> listOf(INTERVAL_KINDS[intervalUnit], "weekdays", "cycle")[periodic] }
     val hourly get() = kind == "every_n_hours"
+    fun amountAt(t: LocalTime) = perTime[t] ?: amount
     fun mask() = weekdays.foldIndexed(0) { i, acc, on -> if (on) acc or (1 shl i) else acc }
 
     fun toNew() = NewMedication(
         name = name, strength = strength.replace(',', '.').toDoubleOrNull(),
         strengthUnit = strength.replace(',', '.').toDoubleOrNull()?.let { STRENGTH_UNITS[strengthUnit] },
         doseUnit = DOSE_UNITS[doseUnit], mealInstruction = MEALS[meal], kind = kind,
-        times = when { tab == 2 -> emptyList(); hourly -> listOf(times.min() to amount); else -> times.distinct().sorted().map { it to amount } },
+        times = when { tab == 2 -> emptyList(); hourly -> listOf(times.min().let { it to amountAt(it) }); else -> times.distinct().sorted().map { it to amountAt(it) } },
+        steps = if (taper && tab != 2) steps.map { (d, a) -> d.toInt() to a } else emptyList(),
         weekdaysMask = if (kind == "weekdays") mask() else null,
         intervalN = if (kind in INTERVAL_KINDS) intervalN.toInt() else null,
         cycleOn = if (kind == "cycle") cycleOn.toInt() else null,
@@ -123,6 +128,9 @@ private data class Form(
                 cycleOn = (s?.cycleOnDays ?: 21).toDouble(), cycleOff = (s?.cycleOffDays ?: 7).toDouble(),
                 times = times.map { LocalTime.parse(it.localTime) }.ifEmpty { Form().times },
                 amount = times.firstOrNull()?.amount ?: 1.0,
+                perTime = times.associate { LocalTime.parse(it.localTime) to it.amount }.filterValues { it != (times.firstOrNull()?.amount ?: 1.0) },
+                taper = m.schedule?.steps.orEmpty().isNotEmpty(),
+                steps = m.schedule?.steps.orEmpty().sortedBy { it.stepOrder }.map { it.durationDays.toDouble() to it.amount }.ifEmpty { Form().steps },
                 meal = MEALS.indexOf(m.med.mealInstruction).coerceAtLeast(0),
                 notes = m.med.notes.orEmpty(),
                 keepSpacing = s?.keepDoseSpacing ?: false,
@@ -212,7 +220,7 @@ fun AddMedicationScreen(medId: String? = null, onDone: () -> Unit) {
         if (form.tab != 2) {
             Label(stringResource(if (form.hourly) R.string.label_first_dose else R.string.label_times))
             (if (form.hourly) form.times.take(1) else form.times).forEachIndexed { i, t ->
-                TimeChip(Format.localTime(t), Format.amount(form.amount, DOSE_UNITS[form.doseUnit]), { editing = i },
+                TimeChip(Format.localTime(t), Format.amount(form.amountAt(t), DOSE_UNITS[form.doseUnit]), { editing = i },
                     Modifier.fillMaxWidth(), isError = form.times.count { it == t } > 1)
             }
             if (!form.hourly && (form.tab == 1 || form.perDay == 3)) {
@@ -220,7 +228,30 @@ fun AddMedicationScreen(medId: String? = null, onDone: () -> Unit) {
                     variant = ButtonVariant.Tonal, size = ButtonSize.Sm, icon = Icons.Rounded.Add)
             }
         }
-        Stepper(form.amount, { f = form.copy(amount = it) }, min = 0.5, max = 20.0, step = 0.5, unit = DOSE_UNITS[form.doseUnit], label = stringResource(R.string.label_amount))
+        Stepper(form.amount, { f = form.copy(amount = it, perTime = emptyMap()) }, min = 0.5, max = 20.0, step = 0.5, unit = DOSE_UNITS[form.doseUnit], label = stringResource(R.string.label_amount))
+        if (form.perTime.isNotEmpty()) Text(stringResource(R.string.per_time_note), style = AppTheme.type.bodySm, color = c.textMuted)
+        if (form.tab != 2) {
+            SettingsRow(stringResource(R.string.taper), SettingsRowKind.Toggle, subtitle = stringResource(R.string.taper_sub),
+                checked = form.taper, onCheckedChange = { f = form.copy(taper = it) })
+            if (form.taper) {
+                form.steps.forEachIndexed { i, (days, amt) ->
+                    Text(stringResource(R.string.taper_phase, i + 1), style = AppTheme.type.label, color = c.text)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space[3]), verticalAlignment = Alignment.CenterVertically) {
+                        Stepper(days, { v -> f = form.copy(steps = form.steps.toMutableList().also { it[i] = v to amt }) }, min = 1.0, max = 90.0,
+                            unit = stringResource(R.string.unit_days), label = stringResource(R.string.taper_days))
+                        Stepper(amt, { v -> f = form.copy(steps = form.steps.toMutableList().also { it[i] = days to v }) }, min = 0.5, max = 20.0, step = 0.5,
+                            unit = DOSE_UNITS[form.doseUnit], label = stringResource(R.string.label_amount))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(Space[2])) {
+                    AppButton(stringResource(R.string.taper_add), { f = form.copy(steps = form.steps + (3.0 to (form.steps.lastOrNull()?.second ?: 1.0))) },
+                        variant = ButtonVariant.Tonal, size = ButtonSize.Sm, icon = Icons.Rounded.Add)
+                    if (form.steps.size > 1) AppButton(stringResource(R.string.taper_remove), { f = form.copy(steps = form.steps.dropLast(1)) },
+                        variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+                }
+                Text(stringResource(R.string.taper_total, form.steps.sumOf { it.first }.toInt()), style = AppTheme.type.bodySm, color = c.textMuted)
+            }
+        }
         if (form.tab == 0 && form.times.size > 1) {
             SettingsRow(stringResource(R.string.keep_spacing), SettingsRowKind.Toggle, subtitle = stringResource(R.string.keep_spacing_sub),
                 checked = form.keepSpacing, onCheckedChange = { f = form.copy(keepSpacing = it) })
@@ -258,16 +289,26 @@ fun AddMedicationScreen(medId: String? = null, onDone: () -> Unit) {
 
     editing?.let { idx ->
         val state = rememberTimePickerState(form.times[idx].hour, form.times[idx].minute, DateFormat.is24HourFormat(context))
+        var dlgAmount by remember(idx) { mutableStateOf(form.amountAt(form.times[idx])) }
         AlertDialog(
             onDismissRequest = { editing = null },
-            confirmButton = { TextButton({ f = form.copy(times = form.times.toMutableList().also { it[idx] = LocalTime.of(state.hour, state.minute) }); editing = null }) { Text(stringResource(R.string.ok)) } },
+            confirmButton = { TextButton({
+                val old = form.times[idx]; val new = LocalTime.of(state.hour, state.minute)
+                val over = (form.perTime - old).let { if (dlgAmount != form.amount) it + (new to dlgAmount) else it }
+                f = form.copy(times = form.times.toMutableList().also { it[idx] = new }, perTime = over); editing = null
+            }) { Text(stringResource(R.string.ok)) } },
             dismissButton = {
                 Row {
                     if (form.times.size > 1) TextButton({ f = form.copy(times = form.times.filterIndexed { i, _ -> i != idx }); editing = null }) { Text(stringResource(R.string.remove)) }
                     TextButton({ editing = null }) { Text(stringResource(R.string.cancel)) }
                 }
             },
-            text = { TimePicker(state) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Space[3])) {
+                    TimePicker(state)
+                    if (!form.taper) Stepper(dlgAmount, { dlgAmount = it }, min = 0.5, max = 20.0, step = 0.5, unit = DOSE_UNITS[form.doseUnit], label = stringResource(R.string.label_amount))
+                }
+            },
         )
     }
 }

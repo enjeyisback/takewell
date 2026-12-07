@@ -105,4 +105,19 @@ class ScheduleEngineTest {
         val occ = ScheduleEngine.occurrences(spec, times("09:00"), at("2026-12-01", "00:00", kolkata), at("2027-12-31", "00:00", kolkata), kolkata)
         assertEquals(listOf("2026-12-15", "2027-03-15", "2027-06-15", "2027-09-15", "2027-12-15"), occ.map { it.localDate.toString() })
     }
+
+    @Test fun taperStepsSetAmountsThenEnd() {
+        // 2 tablets for 3 days, 1 for 2 days, then stop.
+        val spec = ScheduleSpec("daily", LocalDate.parse("2026-12-07"), steps = listOf(3 to 2.0, 2 to 1.0))
+        val occ = ScheduleEngine.occurrences(spec, times("09:00"), at("2026-12-07", "00:00", kolkata), at("2026-12-14", "00:00", kolkata), kolkata)
+        assertEquals(listOf(2.0, 2.0, 2.0, 1.0, 1.0), occ.map { it.amount })
+        assertEquals(LocalDate.parse("2026-12-11"), occ.last().localDate)
+    }
+
+    @Test fun perTimeAmounts() {
+        val spec = ScheduleSpec("daily", LocalDate.parse("2026-12-07"))
+        val t = listOf(TimeSpec(LocalTime.of(8, 0), 1.0), TimeSpec(LocalTime.of(20, 0), 2.0))
+        val occ = ScheduleEngine.occurrences(spec, t, at("2026-12-07", "00:00", kolkata), at("2026-12-08", "00:00", kolkata), kolkata)
+        assertEquals(listOf(1.0, 2.0), occ.map { it.amount })
+    }
 }
