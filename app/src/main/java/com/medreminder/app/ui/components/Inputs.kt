@@ -104,6 +104,7 @@ fun AppTextField(
     error: String? = null,
     singleLine: Boolean = true,
     enabled: Boolean = true,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
 ) {
     val c = AppTheme.colors
     OutlinedTextField(
@@ -116,6 +117,7 @@ fun AppTextField(
         supportingText = error?.let { { Text(it) } },
         singleLine = singleLine,
         enabled = enabled,
+        keyboardOptions = keyboardOptions,
         textStyle = AppTheme.type.body,
         shape = RoundedCornerShape(Radius.md),
         colors = OutlinedTextFieldDefaults.colors(
