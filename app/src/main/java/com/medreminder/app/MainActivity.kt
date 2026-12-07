@@ -26,6 +26,9 @@ import com.medreminder.app.ui.addmed.AddMedicationScreen
 import com.medreminder.app.ui.components.AppBottomNav
 import com.medreminder.app.ui.components.Tab
 import com.medreminder.app.ui.care.CareScreen
+import com.medreminder.app.ui.onboarding.WelcomeScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.remember
 import com.medreminder.app.ui.meds.MedicationDetailScreen
 import com.medreminder.app.ui.settings.SettingsScreen
 import com.medreminder.app.ui.meds.MedicinesScreen
@@ -44,6 +47,7 @@ object Routes {
     const val ADD = "med/new"
     const val MEDS = "meds"
     const val SETTINGS = "settings"
+    const val WELCOME = "welcome"
     const val MED = "med/{id}"
     const val EDIT = "med/{id}/edit"
     fun med(id: String) = "med/$id"
@@ -79,13 +83,19 @@ private fun AppRoot() {
     val entry by nav.currentBackStackEntryAsState()
     val tab = Routes.tabOf(entry?.destination?.route)
 
-    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as App
+    val settings by app.container.settings.flow.collectAsStateWithLifecycle(initialValue = null)
+    val start = settings?.let { if (it.onboarded) Routes.TODAY else Routes.WELCOME } ?: return // first frame: settings load from disk
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize().background(AppTheme.colors.bg)) {
-        NavHost(nav, startDestination = Routes.TODAY, modifier = Modifier.weight(1f)) {
+        NavHost(nav, startDestination = remember { start }, modifier = Modifier.weight(1f)) {
+            composable(Routes.WELCOME) {
+                WelcomeScreen(onDone = {
+                    scope.launch { app.container.settings.setOnboarded() }
+                    nav.navigate(Routes.TODAY) { popUpTo(Routes.WELCOME) { inclusive = true } }
+                })
+            }
             composable(Routes.TODAY) { TodayScreen(onAddMedicine = { nav.navigate(Routes.ADD) }, onOpenMed = { nav.navigate(Routes.med(it)) }) }
             composable(Routes.RECORD) { RecordScreen() }
             composable(Routes.HEALTH) { StubScreen(Tab.Health) }

@@ -37,7 +37,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.medreminder.app.App
 import com.medreminder.app.R
 import com.medreminder.app.alarm.AlarmService
-import com.medreminder.app.alarm.OemPermissions
+import com.medreminder.app.alarm.PermissionChecks
+import com.medreminder.app.ui.onboarding.NeedCard
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.medreminder.app.data.DoseStatus
 import com.medreminder.app.data.DoseWithMed
 import com.medreminder.app.data.ProfileEntity
@@ -93,25 +97,9 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit) {
         // Re-checked every time Today comes back to the front (e.g. returning from the settings screen).
         var resumeTick by remember { mutableLongStateOf(0L) }
         LifecycleResumeEffect(Unit) { resumeTick = System.currentTimeMillis(); onPauseOrDispose { } }
-        if (OemPermissions.isXiaomi) {
-            val lock = remember(resumeTick) { OemPermissions.allowed(context, OemPermissions.OP_LOCK_SCREEN) != false && OemPermissions.allowed(context, OemPermissions.OP_BACKGROUND_POPUP) != false }
-            val autostart = remember(resumeTick) { OemPermissions.allowed(context, OemPermissions.OP_AUTOSTART) != false }
-            if (!lock) PermissionCard(
-                stringResource(R.string.perm_miui_lock_title), stringResource(R.string.perm_miui_lock_reason), PermissionState.NotGranted,
-                onAction = { OemPermissions.open(context, OemPermissions.permissionEditor(context)) }, icon = Icons.Rounded.Lock,
-            )
-            if (!autostart) PermissionCard(
-                stringResource(R.string.perm_miui_autostart_title), stringResource(R.string.perm_miui_autostart_reason), PermissionState.NotGranted,
-                onAction = { OemPermissions.open(context, OemPermissions.autostart()) }, icon = Icons.Rounded.RestartAlt,
-            )
-        }
-        if (!app.container.scheduler.canScheduleExact()) {
-            PermissionCard(
-                stringResource(R.string.perm_exact_title), stringResource(R.string.perm_exact_reason), PermissionState.NotGranted,
-                onAction = { if (Build.VERSION.SDK_INT >= 31) context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:${context.packageName}"))) },
-                icon = Icons.Rounded.Alarm,
-            )
-        }
+        val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { resumeTick = System.currentTimeMillis() }
+        val needs = remember(resumeTick) { PermissionChecks.evaluate(context) }
+        needs.filter { (n, ok) -> n.required && !ok }.forEach { (n, _) -> NeedCard(n, false) { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) } }
         val list = doses
         when {
             list == null || medCount == null -> Unit // first frame: data is local and arrives within a frame, no spinner

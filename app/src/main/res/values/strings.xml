@@ -210,4 +210,17 @@
     <string name="unit_weeks">weeks</string>
     <string name="unit_months">months</string>
     <string name="label_first_dose">First dose at</string>
+    <string name="need_notif_title">Notifications</string>
+    <string name="need_notif_reason">Reminders arrive as notifications. Without this, nothing can ring.</string>
+    <string name="need_fullscreen_title">Full-screen alarms</string>
+    <string name="need_fullscreen_reason">Lets the reminder fill the screen when the phone is locked, like a clock alarm.</string>
+    <string name="need_battery_reason">Recommended. Some phones pause apps to save battery, which can make reminders late.</string>
+    <string name="welcome_title">Never miss a dose</string>
+    <string name="welcome_body">Add your medicines and this phone rings at the right time, keeps ringing until you answer, and keeps a record. No account, and your data stays on this phone.</string>
+    <string name="welcome_needs">So alarms ring on time</string>
+    <string name="all_set">All set</string>
+    <string name="welcome_ready">Everything is in place. Your reminders will ring.</string>
+    <string name="welcome_missing">You can do this later from Today or Settings, but reminders may be silent or late until you do.</string>
+    <string name="welcome_go">Get started</string>
+    <string name="welcome_later">Continue for now</string>
 </resources>

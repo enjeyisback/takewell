@@ -19,6 +19,7 @@ data class AppSettings(
     val vibrate: Boolean = true,
     val ringMinutes: Int = 2,             // how long one round rings before re-ringing later
     val hideNames: Boolean = false,       // medicine names off the lock screen / notification
+    val onboarded: Boolean = false,       // S01 shown once
 )
 
 /** Small key-value settings (S19) and the active profile. Not worth a table. */
@@ -29,10 +30,11 @@ class SettingsStore(private val context: Context) {
         val vibrate = booleanPreferencesKey("vibrate")
         val ring = intPreferencesKey("ring_minutes")
         val hide = booleanPreferencesKey("hide_names")
+        val onboarded = booleanPreferencesKey("onboarded")
     }
 
     val flow: Flow<AppSettings> = context.store.data.map { p ->
-        AppSettings(p[K.profile], p[K.ringtone], p[K.vibrate] ?: true, p[K.ring] ?: 2, p[K.hide] ?: false)
+        AppSettings(p[K.profile], p[K.ringtone], p[K.vibrate] ?: true, p[K.ring] ?: 2, p[K.hide] ?: false, p[K.onboarded] ?: false)
     }
 
     suspend fun current(): AppSettings = flow.first()
@@ -46,5 +48,6 @@ class SettingsStore(private val context: Context) {
     suspend fun setVibrate(on: Boolean) = set(K.vibrate, on)
     suspend fun setRingMinutes(m: Int) = set(K.ring, m)
     suspend fun setHideNames(on: Boolean) = set(K.hide, on)
+    suspend fun setOnboarded() = set(K.onboarded, true)
     suspend fun clear() = context.store.edit { it.clear() }
 }
