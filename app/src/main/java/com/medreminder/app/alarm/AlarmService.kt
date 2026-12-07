@@ -43,6 +43,7 @@ class AlarmService : Service() {
     private var player: MediaPlayer? = null
     private var timeout: Job? = null
     private var started = false
+    private var focus: android.media.AudioFocusRequest? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -58,17 +59,24 @@ class AlarmService : Service() {
             val repo = container.repo
             scope.launch {
                 val settings = container.settings.current()
-                startSound(settings.ringtoneUri, settings.vibrate)
+                val audio = getSystemService(android.media.AudioManager::class.java)
+                if (audio.mode == android.media.AudioManager.MODE_IN_CALL || audio.mode == android.media.AudioManager.MODE_IN_COMMUNICATION) {
+                    // On a call: don't ring over it. Try again in 5 minutes.
+                    Log.i(AlarmScheduler.TAG, "in a call: snoozing 5 min")
+                    repo.snooze(repo.ringingIds(), 5)
+                    return@launch
+                }
+                startSound(settings.ringtoneUri, settings.vibrate, settings.soundOn, loop = settings.reminderStyle == "full")
                 launch {
                     repo.observeRinging().collectLatest { ringing ->
                         if (ringing.isEmpty()) stopEverything()
-                        else getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(this@AlarmService, ringing, settings.hideNames))
+                        else getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(this@AlarmService, ringing, settings.hideNames, settings.reminderStyle == "full"))
                     }
                 }
                 timeout = launch {
                     delay(settings.ringMinutes * 60_000L)
                     Log.i(AlarmScheduler.TAG, "unanswered after ${settings.ringMinutes} min")
-                    repo.unanswered(reRingMinutes = RE_RING_MINUTES)
+                    repo.unanswered(reRingMinutes = RE_RING_MINUTES, maxRounds = settings.maxRounds)
                 }
             }
         }
@@ -79,13 +87,42 @@ class AlarmService : Service() {
      * Phone's alarm tone first; if it cannot be played (MIUI's default tone fails with
      * MediaPlayer error -19 on the K20), fall back to the app's own bundled chime.
      */
-    private fun startSound(chosen: String?, vibrate: Boolean) {
+    private fun startSound(chosen: String?, vibrate: Boolean, soundOn: Boolean = true, loop: Boolean = true) {
+        looping = loop
+        requestFocus()
+        if (!soundOn) { if (vibrate) vibrator().vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 700), if (loop) 0 else -1)); return }
         val system = chosen?.let(android.net.Uri::parse)
             ?: RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         val bundled = android.net.Uri.parse("android.resource://$packageName/${R.raw.alarm_tone}")
         if (system == null || !play(system, fallback = bundled)) play(bundled, fallback = null)
-        if (vibrate) vibrator().vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 700), 0))
+        if (vibrate) vibrator().vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 700), if (loop) 0 else -1))
+    }
+
+    private var looping = true
+
+    /**
+     * Transient audio focus: when a call (or anything that takes focus) starts, pause the tone and vibration;
+     * resume when focus comes back. The alarm stays 'ringing' and the unanswered timer keeps running.
+     */
+    private fun requestFocus() {
+        val audio = getSystemService(android.media.AudioManager::class.java)
+        val req = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            .setOnAudioFocusChangeListener { change ->
+                when (change) {
+                    android.media.AudioManager.AUDIOFOCUS_LOSS, android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                        Log.i(AlarmScheduler.TAG, "focus lost (call?): pausing")
+                        runCatching { player?.pause() }; vibrator().cancel()
+                    }
+                    android.media.AudioManager.AUDIOFOCUS_GAIN -> {
+                        Log.i(AlarmScheduler.TAG, "focus back: resuming")
+                        runCatching { player?.start() }
+                    }
+                }
+            }.build()
+        focus = req
+        audio.requestAudioFocus(req)
     }
 
     private fun play(uri: android.net.Uri, fallback: android.net.Uri?): Boolean {
@@ -95,7 +132,7 @@ class AlarmService : Service() {
             player = MediaPlayer().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 setDataSource(this@AlarmService, uri)
-                isLooping = true
+                isLooping = looping
                 setWakeMode(this@AlarmService, PowerManager.PARTIAL_WAKE_LOCK)
                 setOnErrorListener { _, what, extra ->
                     Log.w(AlarmScheduler.TAG, "sound error $what/$extra on $uri" + if (fallback != null) ", using bundled tone" else "")
@@ -115,6 +152,7 @@ class AlarmService : Service() {
 
     private fun stopEverything() {
         timeout?.cancel()
+        focus?.let { getSystemService(android.media.AudioManager::class.java).abandonAudioFocusRequest(it) }
         player?.run { runCatching { stop() }; release() }
         player = null
         vibrator().cancel()
@@ -147,7 +185,7 @@ class AlarmService : Service() {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
 
-        fun buildNotification(context: Context, ringing: List<DoseWithMed>, hideNames: Boolean = false): Notification {
+        fun buildNotification(context: Context, ringing: List<DoseWithMed>, hideNames: Boolean = false, fullScreen: Boolean = true): Notification {
             val full = PendingIntent.getActivity(
                 context, 10, Intent(context, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -173,7 +211,7 @@ class AlarmService : Service() {
                 .setPublicVersion(public)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setFullScreenIntent(full, true)
+                .apply { if (fullScreen) setFullScreenIntent(full, true) }
                 .setContentIntent(full)
                 .addAction(0, context.getString(R.string.action_took_it), action(NotificationActionReceiver.ACTION_TAKE, 11))
                 .addAction(0, context.getString(R.string.action_snooze_5), action(NotificationActionReceiver.ACTION_SNOOZE, 12))

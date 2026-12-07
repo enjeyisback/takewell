@@ -35,6 +35,7 @@ data class NewMedication(
     val stockEnabled: Boolean = false,
     val stockQty: Double? = null,
     val stockLowAt: Double? = null,
+    val keepDoseSpacing: Boolean = false,
 )
 
 /**
@@ -117,7 +118,7 @@ class DoseRepository(
     private suspend fun insertSchedule(medId: String, m: NewMedication, t: Long) {
         val schedId = id()
         meds.insertSchedule(ScheduleEntity(schedId, medId, m.kind, intervalN = m.intervalN, weekdaysMask = m.weekdaysMask,
-            cycleOnDays = m.cycleOn, cycleOffDays = m.cycleOff, startDate = today().toString(), createdAt = t, updatedAt = t))
+            cycleOnDays = m.cycleOn, cycleOffDays = m.cycleOff, keepDoseSpacing = m.keepDoseSpacing, startDate = today().toString(), createdAt = t, updatedAt = t))
         meds.insertTimes(m.times.distinctBy { it.first }.map { (time, amt) -> ScheduleTimeEntity(id(), schedId, "%02d:%02d".format(time.hour, time.minute), amt) })
     }
 
@@ -176,8 +177,24 @@ class DoseRepository(
     }
 
     suspend fun take(ids: List<String>, source: String) = write {
-        ids.forEach { id -> if (doses.close(id, DoseStatus.TAKEN, now(), source) == 1) doses.get(id)?.let { useStock(it.medicationId, it.amount) } }
+        ids.forEach { id ->
+            if (doses.close(id, DoseStatus.TAKEN, now(), source) == 1) doses.get(id)?.let { useStock(it.medicationId, it.amount); keepSpacing(it) }
+        }
     }
+
+    /** "Keep dose spacing": a dose taken late pushes the next one of the same medicine back by the same amount. */
+    private suspend fun keepSpacing(taken: DoseEntity) {
+        val sched = meds.schedule(taken.medicationId) ?: return
+        val planned = taken.scheduledAt ?: return
+        val late = (taken.actionAt ?: return) - planned
+        if (!sched.keepDoseSpacing || late <= 60_000) return
+        val next = doses.nextOpenAfter(taken.medicationId, planned) ?: return
+        val at = (next.scheduledAt ?: return) + late
+        doses.shift(next.id, at, now())
+    }
+
+    /** Mute one dose: it stays on Today and counts, but its alarm does not ring. Unmute restores the alarm. */
+    suspend fun setMuted(id: String, muted: Boolean) = write { doses.setMuted(id, muted, now()) }
 
     suspend fun skip(ids: List<String>, source: String) = write { ids.forEach { doses.close(it, DoseStatus.SKIPPED, now(), source) } }
     suspend fun snooze(ids: List<String>, minutes: Int) = write { val t = now(); ids.forEach { doses.snooze(it, t + minutes * 60_000L, t) } }
@@ -205,10 +222,10 @@ class DoseRepository(
      * Ringing went unanswered: re-ring later, and after [MAX_ROUNDS] rounds record it as missed
      * (the original's "countdown restarts", plus the auto-dismiss reviewers asked for).
      */
-    suspend fun unanswered(reRingMinutes: Int) = write {
+    suspend fun unanswered(reRingMinutes: Int, maxRounds: Int = MAX_ROUNDS) = write {
         val t = now()
         doses.ringing().forEach { d ->
-            if (d.snoozeCount + 1 >= MAX_ROUNDS) doses.close(d.id, DoseStatus.MISSED, t, "auto_dismiss")
+            if (d.snoozeCount + 1 >= maxRounds) doses.close(d.id, DoseStatus.MISSED, t, "auto_dismiss")
             else doses.snooze(d.id, t + reRingMinutes * 60_000L, t)
         }
     }

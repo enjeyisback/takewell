@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.rounded.Alarm
@@ -92,6 +93,8 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         var switching by remember { mutableStateOf(false) }
+        var menuFor by remember { mutableStateOf<DoseWithMed?>(null) }
+        menuFor?.let { d -> DoseMenu(d, onDismiss = { menuFor = null }) }
         Header(p, onSwitch = { switching = true })
         if (switching) ProfileSwitcher(onDismiss = { switching = false })
         // Re-checked every time Today comes back to the front (e.g. returning from the settings screen).
@@ -115,7 +118,8 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit) {
                 if (list.isEmpty()) {
                     EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_today_title), stringResource(R.string.nothing_today_body))
                 } else {
-                    GroupedList(rows = list.map { d -> { DoseRow(rowModel(d, now), onClick = { onOpenMed(d.dose.medicationId) }, onTake = { scope.launch { repo.take(listOf(d.dose.id), "today") } }) } })
+                    GroupedList(rows = list.map { d -> { DoseRow(rowModel(d, now), onClick = { onOpenMed(d.dose.medicationId) }, onTake = { scope.launch { repo.take(listOf(d.dose.id), "today") } },
+                        onLongClick = if (d.dose.status in DoseStatus.OPEN) ({ menuFor = d }) else null, moreLabel = stringResource(R.string.dose_more)) } })
                 }
                 val prn = meds.filter { it.med.status == "active" && it.schedule?.schedule?.kind == "prn" }
                 if (prn.isNotEmpty()) {
@@ -144,8 +148,36 @@ private fun Header(p: ProfileEntity?, onSwitch: () -> Unit) {
             ProfilePill(selfLabel(p), avatarLabel(p), bg, onClick = onSwitch)
         }
         Spacer(Modifier.weight(1f))
-        AppIconButton(Icons.AutoMirrored.Outlined.VolumeUp, stringResource(R.string.sound_on), onClick = {})
+        val scope = rememberCoroutineScope()
+        val settings by app.container.settings.flow.collectAsStateWithLifecycle(initialValue = null)
+        val on = settings?.soundOn != false
+        AppIconButton(if (on) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+            stringResource(if (on) R.string.sound_on else R.string.sound_off), onClick = { scope.launch { app.container.settings.setSoundOn(!on) } })
     }
+}
+
+private fun isMuted(d: DoseWithMed) = d.dose.kind == "scheduled" && d.dose.status == DoseStatus.UPCOMING && d.dose.fireAt == null
+
+/** Long-press on an open dose: take now, skip, or mute / unmute just this alarm. */
+@Composable
+private fun DoseMenu(d: DoseWithMed, onDismiss: () -> Unit) {
+    val repo = (LocalContext.current.applicationContext as App).container.repo
+    val scope = rememberCoroutineScope()
+    fun go(block: suspend () -> Unit) { scope.launch { block() }; onDismiss() }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { androidx.compose.material3.Text(Format.medTitle(d.medName, d.strength, d.strengthUnit)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space[2])) {
+                com.medreminder.app.ui.components.OptionRow(stringResource(R.string.action_take_now), false, { go { repo.take(listOf(d.dose.id), "today") } })
+                com.medreminder.app.ui.components.OptionRow(stringResource(R.string.action_skip), false, { go { repo.skip(listOf(d.dose.id), "today") } })
+                com.medreminder.app.ui.components.OptionRow(stringResource(if (isMuted(d)) R.string.unmute_alarm else R.string.action_mute), false,
+                    { go { repo.setMuted(d.dose.id, !isMuted(d)) } })
+            }
+        },
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onDismiss) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 private fun isDue(d: DoseWithMed, now: Long) =
@@ -162,6 +194,7 @@ private fun rowModel(d: DoseWithMed, now: Long): DoseRowModel {
         d.dose.status == DoseStatus.MISSED -> DoseRowModel(title, detail, ChipStatus.Missed, DoseTrailing.Pill)
         d.dose.status == DoseStatus.SNOOZED -> DoseRowModel(title, stringResource(R.string.snoozed_until_time, Format.time(d.dose.fireAt ?: now)), ChipStatus.Snoozed, DoseTrailing.CheckButton)
         isDue(d, now) -> DoseRowModel(title, detail, ChipStatus.Due, DoseTrailing.CheckButton)
+        isMuted(d) -> DoseRowModel(title, stringResource(R.string.alarm_muted) + " · " + detail, ChipStatus.Upcoming, DoseTrailing.Time, time = time)
         else -> DoseRowModel(title, detail, ChipStatus.Upcoming, DoseTrailing.Time, time = time)
     }
 }

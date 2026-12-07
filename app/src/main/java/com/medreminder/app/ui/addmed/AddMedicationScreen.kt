@@ -85,6 +85,7 @@ private data class Form(
     val stock: Boolean = false,
     val stockQty: String = "",
     val stockLow: Double = 7.0,
+    val keepSpacing: Boolean = false,
 ) {
     val kind get() = when (tab) { 2 -> "prn"; 0 -> "daily"; else -> listOf(INTERVAL_KINDS[intervalUnit], "weekdays", "cycle")[periodic] }
     val hourly get() = kind == "every_n_hours"
@@ -99,6 +100,7 @@ private data class Form(
         intervalN = if (kind in INTERVAL_KINDS) intervalN.toInt() else null,
         cycleOn = if (kind == "cycle") cycleOn.toInt() else null,
         cycleOff = if (kind == "cycle") cycleOff.toInt() else null,
+        keepDoseSpacing = keepSpacing && tab == 0 && times.size > 1,
         notes = notes, stockEnabled = stock, stockQty = stockQty.replace(',', '.').toDoubleOrNull(), stockLowAt = stockLow,
     )
 
@@ -123,6 +125,7 @@ private data class Form(
                 amount = times.firstOrNull()?.amount ?: 1.0,
                 meal = MEALS.indexOf(m.med.mealInstruction).coerceAtLeast(0),
                 notes = m.med.notes.orEmpty(),
+                keepSpacing = s?.keepDoseSpacing ?: false,
                 stock = m.med.stockEnabled, stockQty = m.med.stockQty?.let(Format::num).orEmpty(), stockLow = m.med.stockLowAt ?: 7.0,
             )
         }
@@ -218,6 +221,10 @@ fun AddMedicationScreen(medId: String? = null, onDone: () -> Unit) {
             }
         }
         Stepper(form.amount, { f = form.copy(amount = it) }, min = 0.5, max = 20.0, step = 0.5, unit = DOSE_UNITS[form.doseUnit], label = stringResource(R.string.label_amount))
+        if (form.tab == 0 && form.times.size > 1) {
+            SettingsRow(stringResource(R.string.keep_spacing), SettingsRowKind.Toggle, subtitle = stringResource(R.string.keep_spacing_sub),
+                checked = form.keepSpacing, onCheckedChange = { f = form.copy(keepSpacing = it) })
+        }
 
         Label(stringResource(R.string.label_meal))
         ChoiceChips(listOf(R.string.meal_none, R.string.meal_before, R.string.meal_with, R.string.meal_after, R.string.meal_empty).map { stringResource(it) },

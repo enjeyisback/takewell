@@ -58,6 +58,7 @@ import com.medreminder.app.ui.theme.Space
 import kotlinx.coroutines.launch
 
 /** S19 Settings. Values live in DataStore; the ringing service reads them each time it starts. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -67,6 +68,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     val c = AppTheme.colors
     val s by store.flow.collectAsStateWithLifecycle(initialValue = AppSettings())
     var ringDialog by remember { mutableStateOf(false) }
+    var styleDialog by remember { mutableStateOf(false) }
+    var roundsDialog by remember { mutableStateOf(false) }
+    var mealEdit by remember { mutableStateOf<Int?>(null) }
     var licences by remember { mutableStateOf(false) }
     var confirmWipe by remember { mutableStateOf(false) }
 
@@ -92,6 +96,8 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
 
         Group(stringResource(R.string.settings_alarm)) {
+            SettingsRow(stringResource(R.string.reminder_style), SettingsRowKind.Value,
+                value = stringResource(if (s.reminderStyle == "small") R.string.style_small else R.string.style_full), onClick = { styleDialog = true })
             SettingsRow(stringResource(R.string.alarm_sound), SettingsRowKind.Value, value = toneTitle, onClick = {
                 picker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                     .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
@@ -103,6 +109,16 @@ fun SettingsScreen(onBack: () -> Unit) {
             SettingsRow(stringResource(R.string.vibrate), SettingsRowKind.Toggle, checked = s.vibrate, onCheckedChange = { scope.launch { store.setVibrate(it) } })
             SettingsRow(stringResource(R.string.ring_for), SettingsRowKind.Value, subtitle = stringResource(R.string.ring_for_sub),
                 value = Format.duration(s.ringMinutes.toLong()), onClick = { ringDialog = true })
+            SettingsRow(stringResource(R.string.max_rounds), SettingsRowKind.Value, subtitle = stringResource(R.string.max_rounds_sub),
+                value = s.maxRounds.toString(), onClick = { roundsDialog = true })
+        }
+
+        Group(stringResource(R.string.meal_times)) {
+            listOf(R.string.meal_breakfast, R.string.meal_lunch, R.string.meal_dinner).forEachIndexed { i, res ->
+                SettingsRow(stringResource(res), SettingsRowKind.Value,
+                    value = runCatching { Format.localTime(java.time.LocalTime.parse(s.meals[i])) }.getOrDefault(s.meals.getOrNull(i).orEmpty()),
+                    onClick = { mealEdit = i })
+            }
         }
 
         Group(stringResource(R.string.settings_privacy)) {
@@ -137,6 +153,36 @@ fun SettingsScreen(onBack: () -> Unit) {
         } },
         confirmButton = {}, dismissButton = { TextButton({ ringDialog = false }) { Text(stringResource(R.string.cancel)) } },
     )
+    if (styleDialog) AlertDialog(
+        onDismissRequest = { styleDialog = false },
+        title = { Text(stringResource(R.string.reminder_style)) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(Space[2])) {
+            OptionRow(stringResource(R.string.style_full), s.reminderStyle != "small", { scope.launch { store.setReminderStyle("full") }; styleDialog = false }, subtitle = stringResource(R.string.style_full_sub))
+            OptionRow(stringResource(R.string.style_small), s.reminderStyle == "small", { scope.launch { store.setReminderStyle("small") }; styleDialog = false }, subtitle = stringResource(R.string.style_small_sub))
+        } },
+        confirmButton = {}, dismissButton = { TextButton({ styleDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+    if (roundsDialog) AlertDialog(
+        onDismissRequest = { roundsDialog = false },
+        title = { Text(stringResource(R.string.max_rounds)) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(Space[2])) {
+            (1..5).forEach { n -> OptionRow(n.toString(), s.maxRounds == n, { scope.launch { store.setMaxRounds(n) }; roundsDialog = false }) }
+        } },
+        confirmButton = {}, dismissButton = { TextButton({ roundsDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+    mealEdit?.let { i ->
+        val t = runCatching { java.time.LocalTime.parse(s.meals[i]) }.getOrDefault(java.time.LocalTime.NOON)
+        val state = androidx.compose.material3.rememberTimePickerState(t.hour, t.minute, android.text.format.DateFormat.is24HourFormat(context))
+        AlertDialog(
+            onDismissRequest = { mealEdit = null },
+            confirmButton = { TextButton({
+                val m = s.meals.toMutableList().also { it[i] = "%02d:%02d".format(state.hour, state.minute) }
+                scope.launch { store.setMeals(m) }; mealEdit = null
+            }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton({ mealEdit = null }) { Text(stringResource(R.string.cancel)) } },
+            text = { androidx.compose.material3.TimePicker(state) },
+        )
+    }
     if (licences) AlertDialog(
         onDismissRequest = { licences = false },
         title = { Text(stringResource(R.string.licences)) },

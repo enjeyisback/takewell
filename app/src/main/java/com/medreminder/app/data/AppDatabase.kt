@@ -129,6 +129,17 @@ interface DoseDao {
     @Query("UPDATE dose SET status = 'snoozed', fire_at = :at, updated_at = :at WHERE status = 'ringing' AND updated_at < :before")
     suspend fun requeueStaleRinging(before: Long, at: Long): Int
 
+    @Query("SELECT * FROM dose WHERE medication_id = :medId AND status IN ('upcoming','snoozed') AND scheduled_at > :after ORDER BY scheduled_at LIMIT 1")
+    suspend fun nextOpenAfter(medId: String, after: Long): DoseEntity?
+
+    @Query("UPDATE dose SET scheduled_at = :at, fire_at = :at, updated_at = :now WHERE id = :id AND status IN ('upcoming','snoozed')")
+    suspend fun shift(id: String, at: Long, now: Long): Int
+
+    /** Muted = open dose with no fire time. Unmuting puts the alarm back at the planned time. */
+    @Query("""UPDATE dose SET fire_at = CASE WHEN :muted THEN NULL ELSE scheduled_at END, updated_at = :now
+              WHERE id = :id AND status IN ('upcoming','snoozed')""")
+    suspend fun setMuted(id: String, muted: Boolean, now: Long): Int
+
     @Query("DELETE FROM dose WHERE medication_id = :medId AND status IN ('upcoming','snoozed') AND scheduled_at > :after")
     suspend fun deleteFutureUpcoming(medId: String, after: Long)
 }

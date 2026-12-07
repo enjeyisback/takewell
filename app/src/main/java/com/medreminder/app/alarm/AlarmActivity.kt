@@ -82,6 +82,7 @@ class AlarmActivity : ComponentActivity() {
                 AlarmScreen(
                     ringing.orEmpty(),
                     hideNames = settings?.hideNames == true && locked,
+                    meals = settings?.meals ?: com.medreminder.app.data.AppSettings().meals,
                     onTake = { act { repo.take(it, "alarm") } },
                     onSnooze = { minutes -> act { repo.snooze(it, minutes) } },
                     onSnoozeUntil = { until -> act { repo.snoozeUntil(it, until) } },
@@ -93,7 +94,7 @@ class AlarmActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlarmScreen(ringing: List<DoseWithMed>, hideNames: Boolean, onTake: () -> Unit, onSnooze: (Int) -> Unit, onSnoozeUntil: (Long) -> Unit, onSkip: () -> Unit) {
+private fun AlarmScreen(ringing: List<DoseWithMed>, hideNames: Boolean, meals: List<String>, onTake: () -> Unit, onSnooze: (Int) -> Unit, onSnoozeUntil: (Long) -> Unit, onSkip: () -> Unit) {
     var picker by remember { mutableStateOf(false) }
     val c = AppTheme.colors
     var busy by remember { mutableStateOf(false) }
@@ -127,13 +128,13 @@ private fun AlarmScreen(ringing: List<DoseWithMed>, hideNames: Boolean, onTake: 
         AlarmActionButton(stringResource(R.string.action_snooze), AlarmActionKind.Snooze, { picker = true }, icon = Icons.Rounded.Snooze, enabled = !busy)
         AlarmActionButton(stringResource(R.string.action_skip_this_time), AlarmActionKind.Skip, { busy = true; onSkip() }, enabled = !busy)
     }
-    if (picker) SnoozePicker(onPick = { busy = true; picker = false; onSnooze(it) }, onUntil = { busy = true; picker = false; onSnoozeUntil(it) }, onDismiss = { picker = false })
+    if (picker) SnoozePicker(meals = meals, onPick = { busy = true; picker = false; onSnooze(it) }, onUntil = { busy = true; picker = false; onSnoozeUntil(it) }, onDismiss = { picker = false })
 }
 
 /** S10: how long to snooze. Times are minutes; "until" opens a clock. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SnoozePicker(onPick: (Int) -> Unit, onUntil: (Long) -> Unit, onDismiss: () -> Unit) {
+private fun SnoozePicker(meals: List<String>, onPick: (Int) -> Unit, onUntil: (Long) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var clock by remember { mutableStateOf(false) }
     if (!clock) {
@@ -145,6 +146,15 @@ private fun SnoozePicker(onPick: (Int) -> Unit, onUntil: (Long) -> Unit, onDismi
                     listOf(5, 10, 15, 30, 60).forEach { m ->
                         OptionRow(Format.duration(m.toLong()), false, { onPick(m) })
                     }
+                    // After a meal: 30 min after the start of the next meal time (Settings → Meal times).
+                    val afterMeal = remember(meals) {
+                        val zone = java.time.ZoneId.systemDefault()
+                        val now = java.time.ZonedDateTime.now(zone)
+                        meals.mapNotNull { runCatching { java.time.LocalTime.parse(it) }.getOrNull() }
+                            .flatMap { listOf(now.with(it), now.with(it).plusDays(1)) }
+                            .map { it.plusMinutes(30) }.filter { it.isAfter(now.plusMinutes(5)) }.minOrNull()
+                    }
+                    afterMeal?.let { at -> OptionRow(stringResource(R.string.snooze_after_meal, Format.time(at.toInstant().toEpochMilli())), false, { onUntil(at.toInstant().toEpochMilli()) }) }
                     OptionRow(stringResource(R.string.snooze_until), false, { clock = true })
                 }
             },

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,7 +112,8 @@ data class DoseRowModel(
 
 /** One dose in a GroupedList: badge · name/subtitle · pill | check button | mono time. */
 @Composable
-fun DoseRow(model: DoseRowModel, onClick: () -> Unit, onTake: () -> Unit, modifier: Modifier = Modifier) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun DoseRow(model: DoseRowModel, onClick: () -> Unit, onTake: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, moreLabel: String = "") {
     val c = AppTheme.colors
     val statusLabel = stringResource(model.status.label)
     val takeLabel = stringResource(R.string.action_mark_taken, model.title)
@@ -120,10 +122,13 @@ fun DoseRow(model: DoseRowModel, onClick: () -> Unit, onTake: () -> Unit, modifi
         modifier
             .fillMaxWidth()
             .heightIn(min = 68.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = "${model.title}, ${model.subtitle}, $statusLabel"
-                if (canTake) customActions = listOf(CustomAccessibilityAction(takeLabel) { onTake(); true })
+                customActions = listOfNotNull(
+                    if (canTake) CustomAccessibilityAction(takeLabel) { onTake(); true } else null,
+                    onLongClick?.let { CustomAccessibilityAction(moreLabel) { it(); true } },
+                )
             }
             .padding(horizontal = Space[4], vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

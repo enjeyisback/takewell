@@ -20,6 +20,10 @@ data class AppSettings(
     val ringMinutes: Int = 2,             // how long one round rings before re-ringing later
     val hideNames: Boolean = false,       // medicine names off the lock screen / notification
     val onboarded: Boolean = false,       // S01 shown once
+    val soundOn: Boolean = true,          // Today header toggle: off = vibrate only
+    val reminderStyle: String = "full",   // full = full-screen alarm; small = notification only, one chime
+    val maxRounds: Int = 3,               // unanswered rounds before a dose is recorded as missed
+    val meals: List<String> = listOf("08:00", "13:00", "20:00"), // breakfast, lunch, dinner (for "after a meal")
 )
 
 /** Small key-value settings (S19) and the active profile. Not worth a table. */
@@ -31,10 +35,15 @@ class SettingsStore(private val context: Context) {
         val ring = intPreferencesKey("ring_minutes")
         val hide = booleanPreferencesKey("hide_names")
         val onboarded = booleanPreferencesKey("onboarded")
+        val sound = booleanPreferencesKey("sound_on")
+        val style = stringPreferencesKey("reminder_style")
+        val rounds = intPreferencesKey("max_rounds")
+        val meals = stringPreferencesKey("meal_times")
     }
 
     val flow: Flow<AppSettings> = context.store.data.map { p ->
-        AppSettings(p[K.profile], p[K.ringtone], p[K.vibrate] ?: true, p[K.ring] ?: 2, p[K.hide] ?: false, p[K.onboarded] ?: false)
+        AppSettings(p[K.profile], p[K.ringtone], p[K.vibrate] ?: true, p[K.ring] ?: 2, p[K.hide] ?: false, p[K.onboarded] ?: false,
+            p[K.sound] ?: true, p[K.style] ?: "full", p[K.rounds] ?: 3, p[K.meals]?.split(",") ?: AppSettings().meals)
     }
 
     suspend fun current(): AppSettings = flow.first()
@@ -49,5 +58,9 @@ class SettingsStore(private val context: Context) {
     suspend fun setRingMinutes(m: Int) = set(K.ring, m)
     suspend fun setHideNames(on: Boolean) = set(K.hide, on)
     suspend fun setOnboarded() = set(K.onboarded, true)
+    suspend fun setSoundOn(on: Boolean) = set(K.sound, on)
+    suspend fun setReminderStyle(v: String) = set(K.style, v)
+    suspend fun setMaxRounds(n: Int) = set(K.rounds, n)
+    suspend fun setMeals(m: List<String>) = set(K.meals, m.joinToString(","))
     suspend fun clear() = context.store.edit { it.clear() }
 }
