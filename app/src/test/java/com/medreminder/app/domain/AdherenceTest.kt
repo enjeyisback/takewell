@@ -33,4 +33,19 @@ class AdherenceTest {
         assertNull(Adherence.overall(emptyList()))
         assertNull(DayStat(0, 0).ratio)
     }
+
+    @Test fun streakSkipsEmptyDaysAndIncompleteToday() {
+        val t = LocalDate.parse("2026-12-10")
+        val m = mapOf(
+            t to DayStat(1, 2),                   // today not complete yet: skipped
+            t.minusDays(1) to DayStat(2, 2),
+            t.minusDays(2) to DayStat(0, 0),      // nothing due: ignored
+            t.minusDays(3) to DayStat(3, 3),
+            t.minusDays(4) to DayStat(1, 2),      // broken here
+            t.minusDays(5) to DayStat(2, 2),
+        )
+        assertEquals(2, Adherence.streak(m, t))
+        assertEquals(3, Adherence.streak(m + (t to DayStat(2, 2)), t))
+        assertEquals(0, Adherence.streak(emptyMap(), t))
+    }
 }

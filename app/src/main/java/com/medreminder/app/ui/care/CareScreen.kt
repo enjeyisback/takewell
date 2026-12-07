@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,12 +74,14 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
     val p = active ?: return
     val today = remember { repo.today() }
     val meds by remember(p.id) { repo.observeMeds(p.id) }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val month by remember(p.id) { repo.observeRange(p.id, today.minusDays(29), today) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val history by remember(p.id) { repo.observeRange(p.id, today.minusDays(89), today) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var adding by remember { mutableStateOf(false) }
     var inviting by remember { mutableStateOf(false) }
 
     val activeCount = meds.count { it.med.status == "active" }
-    val pct = Adherence.overall(Adherence.byDay(month.map { DoseFact(LocalDate.parse(it.dose.localDate), it.dose.status, it.dose.kind == "scheduled", it.dose.scheduledAt) }, System.currentTimeMillis()).values)
+    val byDay = Adherence.byDay(history.map { DoseFact(LocalDate.parse(it.dose.localDate), it.dose.status, it.dose.kind == "scheduled", it.dose.scheduledAt) }, System.currentTimeMillis())
+    val pct = Adherence.overall(byDay.filterKeys { !it.isBefore(today.minusDays(29)) }.values)
+    val streak = Adherence.streak(byDay, today)
     val index = profiles.indexOfFirst { it.id == p.id }.coerceAtLeast(0)
     val (bg, fg) = avatarColors(c, index)
 
@@ -89,7 +92,8 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
         ScreenHeader(stringResource(R.string.tab_care), actionIcon = Icons.Outlined.Settings, actionLabel = stringResource(R.string.settings_title), onAction = onOpenSettings)
         ProfileHeader(
             selfLabel(p),
-            listOfNotNull(stringResource(R.string.n_active_meds, activeCount), pct?.let { stringResource(R.string.pct_30_days, (it * 100).toInt()) }).joinToString(" · "),
+            listOfNotNull(stringResource(R.string.n_active_meds, activeCount), pct?.let { stringResource(R.string.pct_30_days, (it * 100).toInt()) },
+                streak.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.streak_days, it, it) }).joinToString(" · "),
             avatarLabel(p), bg, onAddPhoto = null, avatarFg = fg,
         )
         GroupedList(rows = listOf({

@@ -249,4 +249,8 @@
     <string name="taper_add">Add a phase</string>
     <string name="taper_remove">Remove last</string>
     <string name="taper_total">%1$d days in total</string>
+    <plurals name="streak_days">
+        <item quantity="one">%d-day streak</item>
+        <item quantity="other">%d-day streak</item>
+    </plurals>
 </resources>
