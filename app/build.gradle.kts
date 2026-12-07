@@ -12,7 +12,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.medilo.app"
+        applicationId = "com.takewell.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

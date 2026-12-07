@@ -46,14 +46,20 @@ class UpdateException(val reason: Reason, cause: Throwable? = null) : Exception(
  * key, and newer; Android's installer then asks the user to confirm.
  */
 object Updater {
-    const val REPO = "enjeyisback/medilo"
+    const val REPO = "enjeyisback/takewell"
     private const val API = "https://api.github.com/repos/$REPO/releases/latest"
     private val ALLOWED_HOSTS = setOf("github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
 
     /** Latest published release with an APK asset, or null when there is none yet. */
     suspend fun latest(): Release? = withContext(Dispatchers.IO) {
-        val conn = open(API).apply { setRequestProperty("Accept", "application/vnd.github+json") }
+        var conn = open(API).apply { setRequestProperty("Accept", "application/vnd.github+json") }
         try {
+            // A renamed repository answers with a redirect to its new address; follow a few (https, GitHub hosts only).
+            repeat(3) {
+                if (conn.responseCode !in 300..399) return@repeat
+                val next = conn.getHeaderField("Location") ?: return@repeat
+                conn.disconnect(); conn = open(next).apply { setRequestProperty("Accept", "application/vnd.github+json") }
+            }
             when (conn.responseCode) {
                 404 -> return@withContext null
                 200 -> Unit
@@ -87,7 +93,7 @@ object Updater {
     /** Downloads the APK into cache/updates and checks it before returning it. */
     suspend fun download(context: Context, release: Release, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
-        val file = File(dir, "medilo-${release.version}.apk")
+        val file = File(dir, "takewell-${release.version}.apk")
         try {
             var url = release.apkUrl
             var conn = open(url)
@@ -155,7 +161,7 @@ object Updater {
         return (u.openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = 15_000; readTimeout = 30_000
-            setRequestProperty("User-Agent", "Medilo-Android/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("User-Agent", "Takewell-Android/${BuildConfig.VERSION_NAME}")
         }
     }
 }
