@@ -61,6 +61,7 @@ import java.time.LocalTime
 private val STRENGTH_UNITS = listOf("mg", "mcg", "g", "ml", "IU")
 private val DOSE_UNITS = listOf("tablet", "capsule", "ml", "drop", "puff", "unit")
 private val MEALS = listOf("none", "before_meal", "with_meal", "after_meal", "empty_stomach")
+private val INTERVAL_KINDS = listOf("every_n_hours", "every_n_days", "every_n_weeks", "every_n_months")
 private val DEFAULT_TIMES = listOf(listOf("08:00"), listOf("08:00", "20:00"), listOf("08:00", "14:00", "20:00"), listOf("08:00", "12:00", "16:00", "20:00"))
 
 /** Everything the form edits, so "edit" is just "prefill from the stored medicine". */
@@ -71,8 +72,9 @@ private data class Form(
     val doseUnit: Int = 0,
     val tab: Int = 0,                 // 0 daily, 1 periodic, 2 as needed
     val perDay: Int = 0,              // 0..3 => 1, 2, 3, more than 3
-    val periodic: Int = 0,            // 0 every N days, 1 specific days, 2 cycle
+    val periodic: Int = 0,            // 0 every N <unit>, 1 specific days, 2 cycle
     val intervalN: Double = 2.0,
+    val intervalUnit: Int = 1,        // 0 hours, 1 days, 2 weeks, 3 months
     val weekdays: List<Boolean> = listOf(true, true, true, true, true, false, false),
     val cycleOn: Double = 21.0,
     val cycleOff: Double = 7.0,
@@ -84,16 +86,17 @@ private data class Form(
     val stockQty: String = "",
     val stockLow: Double = 7.0,
 ) {
-    val kind get() = when (tab) { 2 -> "prn"; 0 -> "daily"; else -> listOf("every_n_days", "weekdays", "cycle")[periodic] }
+    val kind get() = when (tab) { 2 -> "prn"; 0 -> "daily"; else -> listOf(INTERVAL_KINDS[intervalUnit], "weekdays", "cycle")[periodic] }
+    val hourly get() = kind == "every_n_hours"
     fun mask() = weekdays.foldIndexed(0) { i, acc, on -> if (on) acc or (1 shl i) else acc }
 
     fun toNew() = NewMedication(
         name = name, strength = strength.replace(',', '.').toDoubleOrNull(),
         strengthUnit = strength.replace(',', '.').toDoubleOrNull()?.let { STRENGTH_UNITS[strengthUnit] },
         doseUnit = DOSE_UNITS[doseUnit], mealInstruction = MEALS[meal], kind = kind,
-        times = if (tab == 2) emptyList() else times.distinct().sorted().map { it to amount },
+        times = when { tab == 2 -> emptyList(); hourly -> listOf(times.min() to amount); else -> times.distinct().sorted().map { it to amount } },
         weekdaysMask = if (kind == "weekdays") mask() else null,
-        intervalN = if (kind == "every_n_days") intervalN.toInt() else null,
+        intervalN = if (kind in INTERVAL_KINDS) intervalN.toInt() else null,
         cycleOn = if (kind == "cycle") cycleOn.toInt() else null,
         cycleOff = if (kind == "cycle") cycleOff.toInt() else null,
         notes = notes, stockEnabled = stock, stockQty = stockQty.replace(',', '.').toDoubleOrNull(), stockLowAt = stockLow,
@@ -112,6 +115,7 @@ private data class Form(
                 tab = when (kind) { "prn" -> 2; "daily" -> 0; else -> 1 },
                 perDay = (times.size - 1).coerceIn(0, 3),
                 periodic = when (kind) { "weekdays" -> 1; "cycle" -> 2; else -> 0 },
+                intervalUnit = INTERVAL_KINDS.indexOf(kind).let { if (it < 0) 1 else it },
                 intervalN = (s?.intervalN ?: 2).toDouble(),
                 weekdays = s?.weekdaysMask?.let { mask -> List(7) { mask and (1 shl it) != 0 } } ?: Form().weekdays,
                 cycleOn = (s?.cycleOnDays ?: 21).toDouble(), cycleOff = (s?.cycleOffDays ?: 7).toDouble(),
@@ -181,7 +185,12 @@ fun AddMedicationScreen(medId: String? = null, onDone: () -> Unit) {
                     OptionRow(stringResource(res), form.periodic == i, { f = form.copy(periodic = i) })
                 }
                 when (form.periodic) {
-                    0 -> Stepper(form.intervalN, { f = form.copy(intervalN = it) }, min = 2.0, max = 90.0, unit = stringResource(R.string.unit_days), label = stringResource(R.string.label_every))
+                    0 -> {
+                        val units = listOf(R.string.unit_hours, R.string.unit_days, R.string.unit_weeks, R.string.unit_months).map { stringResource(it) }
+                        ChoiceChips(units, { it == form.intervalUnit }, { f = form.copy(intervalUnit = it, intervalN = if (it == 0) 8.0 else 2.0) })
+                        Stepper(form.intervalN, { f = form.copy(intervalN = it) }, min = if (form.intervalUnit == 0) 1.0 else 2.0,
+                            max = if (form.intervalUnit == 0) 24.0 else 90.0, unit = units[form.intervalUnit], label = stringResource(R.string.label_every))
+                    }
                     1 -> {
                         ChoiceChips(listOf("M", "T", "W", "T", "F", "S", "S"), { form.weekdays[it] },
                             { i -> f = form.copy(weekdays = form.weekdays.toMutableList().also { it[i] = !it[i] }) },
@@ -198,12 +207,12 @@ fun AddMedicationScreen(medId: String? = null, onDone: () -> Unit) {
         }
 
         if (form.tab != 2) {
-            Label(stringResource(R.string.label_times))
-            form.times.forEachIndexed { i, t ->
+            Label(stringResource(if (form.hourly) R.string.label_first_dose else R.string.label_times))
+            (if (form.hourly) form.times.take(1) else form.times).forEachIndexed { i, t ->
                 TimeChip(Format.localTime(t), Format.amount(form.amount, DOSE_UNITS[form.doseUnit]), { editing = i },
                     Modifier.fillMaxWidth(), isError = form.times.count { it == t } > 1)
             }
-            if (form.tab == 1 || form.perDay == 3) {
+            if (!form.hourly && (form.tab == 1 || form.perDay == 3)) {
                 AppButton(stringResource(R.string.add_time), { f = form.copy(times = form.times + (form.times.max().plusHours(1))) },
                     variant = ButtonVariant.Tonal, size = ButtonSize.Sm, icon = Icons.Rounded.Add)
             }

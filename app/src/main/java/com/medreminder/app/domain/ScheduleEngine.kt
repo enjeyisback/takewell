@@ -9,7 +9,7 @@ import java.time.temporal.ChronoUnit
 
 /** Plain inputs, so the engine has no Android or Room dependency and runs in JVM tests. */
 data class ScheduleSpec(
-    val kind: String,                 // daily | weekdays | every_n_days | cycle | prn
+    val kind: String,                 // daily | weekdays | every_n_days | every_n_weeks | every_n_months | every_n_hours | cycle | prn
     val startDate: LocalDate,
     val endDate: LocalDate? = null,   // inclusive
     val intervalN: Int? = null,       // every_n_days
@@ -32,6 +32,7 @@ object ScheduleEngine {
      */
     fun occurrences(spec: ScheduleSpec, times: List<TimeSpec>, from: Instant, to: Instant, zone: ZoneId): List<Occurrence> {
         if (spec.kind == "prn" || times.isEmpty() || !to.isAfter(from)) return emptyList()
+        if (spec.kind == "every_n_hours") return everyNHours(spec, times.minBy { it.time }, from, to, zone)
         val out = mutableListOf<Occurrence>()
         // One day of slack on each side so slots near midnight in odd offsets are not lost.
         var date = maxOf(from.atZone(zone).toLocalDate().minusDays(1), spec.startDate)
@@ -56,12 +57,44 @@ object ScheduleEngine {
             "daily" -> true
             "weekdays" -> spec.weekdaysMask?.let { mask -> mask and (1 shl (date.dayOfWeek.value - 1)) != 0 } ?: false
             "every_n_days" -> spec.intervalN?.let { n -> days % n == 0L } ?: false
+            // Same weekday as the start date (or the chosen weekdays), every Nth week counted from the start week.
+            "every_n_weeks" -> spec.intervalN?.let { n ->
+                val weekOk = ChronoUnit.WEEKS.between(spec.startDate.with(java.time.DayOfWeek.MONDAY), date.with(java.time.DayOfWeek.MONDAY)) % n == 0L
+                val dayOk = spec.weekdaysMask?.let { it and (1 shl (date.dayOfWeek.value - 1)) != 0 } ?: (date.dayOfWeek == spec.startDate.dayOfWeek)
+                weekOk && dayOk
+            } ?: false
+            // Same day of month as the start; in shorter months the 31st falls on the last day.
+            "every_n_months" -> spec.intervalN?.let { n ->
+                val months = ChronoUnit.MONTHS.between(spec.startDate.withDayOfMonth(1), date.withDayOfMonth(1))
+                val target = minOf(spec.startDate.dayOfMonth, date.lengthOfMonth())
+                months % n == 0L && date.dayOfMonth == target
+            } ?: false
             "cycle" -> {
                 val on = spec.cycleOnDays ?: return false
                 val off = spec.cycleOffDays ?: return false
                 days % (on + off) < on
             }
-            else -> false // every_n_hours / weeks / months: later milestone
+            else -> false
         }
+    }
+
+    /**
+     * Every N hours is a fixed duration, not wall-clock: anchored at the start date's first time,
+     * so a DST change shifts the clock reading but never the spacing between doses.
+     */
+    private fun everyNHours(spec: ScheduleSpec, first: TimeSpec, from: Instant, to: Instant, zone: ZoneId): List<Occurrence> {
+        val n = (spec.intervalN ?: return emptyList()).toLong()
+        val step = java.time.Duration.ofHours(n)
+        val anchor = ZonedDateTime.of(spec.startDate, first.time, zone).toInstant()
+        val end = spec.endDate?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.let { minOf(it, to) } ?: to
+        val behind = java.time.Duration.between(anchor, from)
+        var k = if (behind.isNegative) 0L else (behind.toMillis() + step.toMillis() - 1) / step.toMillis()
+        val out = mutableListOf<Occurrence>()
+        while (true) {
+            val at = anchor.plus(step.multipliedBy(k++))
+            if (!at.isBefore(end)) break
+            if (!at.isBefore(from)) out += Occurrence(at, at.atZone(zone).toLocalDate(), first.amount)
+        }
+        return out
     }
 }

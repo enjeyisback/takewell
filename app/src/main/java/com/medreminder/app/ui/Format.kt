@@ -53,7 +53,10 @@ object Format {
             "daily" -> "Every day"
             "weekdays" -> (0..6).filter { (s.weekdaysMask ?: 0) and (1 shl it) != 0 }
                 .joinToString(", ") { DayOfWeek.of(it + 1).getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
+            "every_n_hours" -> return "Every ${s.intervalN} hours from $times"
             "every_n_days" -> "Every ${s.intervalN} days"
+            "every_n_weeks" -> "Every ${s.intervalN} weeks"
+            "every_n_months" -> "Every ${s.intervalN} months"
             "cycle" -> "${s.cycleOnDays} days on, ${s.cycleOffDays} off"
             else -> s.kind
         }

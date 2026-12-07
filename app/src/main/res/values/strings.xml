@@ -126,7 +126,7 @@
     <string name="edit_title">Edit medicine</string>
     <string name="freq_periodic">Periodic</string>
     <string name="times_more">More than 3 times a day</string>
-    <string name="periodic_every_n">Every few days</string>
+    <string name="periodic_every_n">Every few hours, days, weeks or months</string>
     <string name="periodic_days">Specific days of the week</string>
     <string name="periodic_cycle">On / off cycle (e.g. 21 on, 7 off)</string>
     <string name="unit_days">days</string>
@@ -206,4 +206,8 @@
     <string name="kind_person">Person</string>
     <string name="kind_pet">Pet</string>
     <string name="whose_medicines">Whose medicines?</string>
+    <string name="unit_hours">hours</string>
+    <string name="unit_weeks">weeks</string>
+    <string name="unit_months">months</string>
+    <string name="label_first_dose">First dose at</string>
 </resources>
