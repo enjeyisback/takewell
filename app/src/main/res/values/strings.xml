@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MedReminder</string>
+
+    <!-- Dose status labels: always shown with an icon, never colour alone -->
+    <string name="status_upcoming">Upcoming</string>
+    <string name="status_due">Due now</string>
+    <string name="status_snoozed">Snoozed</string>
+    <string name="status_taken">Taken</string>
+    <string name="status_skipped">Skipped</string>
+    <string name="status_missed">Missed</string>
+    <string name="status_low_stock">Low stock</string>
+    <string name="status_paused">Paused</string>
+
+    <string name="action_take">Take</string>
+    <string name="action_took_it">I took it</string>
+    <string name="action_skip">Skip this dose</string>
+    <string name="action_snooze">Snooze</string>
+    <string name="action_log">Log dose</string>
+    <string name="action_mute">Mute this alarm</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_open_settings">Open settings</string>
+    <string name="action_add_medicine">Add medicine</string>
+    <string name="action_decrease">Decrease</string>
+    <string name="action_increase">Increase</string>
+
+    <string name="tag_as_needed">As needed</string>
+    <string name="state_selected">Selected</string>
+    <string name="state_not_selected">Not selected</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
+    <string name="state_granted">Allowed</string>
+    <string name="state_not_granted">Not allowed</string>
+    <string name="state_loading">Loading</string>
+
+    <string name="progress_today">%1$d of %2$d doses taken today</string>
+    <string name="progress_center">%1$d/%2$d</string>
+    <string name="dose_late">%1$d min late</string>
+    <string name="snoozed_until">until %1$s</string>
+    <string name="day_summary">%1$s, %2$d of %3$d taken</string>
+    <string name="action_take_now">Take now</string>
+    <string name="action_add_minute">1 min</string>
+    <string name="action_mark_taken">Mark %1$s as taken</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_back">Back</string>
+    <string name="action_view_all">View all</string>
+    <string name="action_view_details">View details</string>
+    <string name="action_prev_month">Previous month</string>
+    <string name="action_next_month">Next month</string>
+    <string name="action_change_photo">Change photo</string>
+    <string name="action_invite">Invite</string>
+    <string name="profile_switch">Showing %1$s. Switch profile</string>
+    <string name="step_of">Step %1$d of %2$d</string>
+    <string name="tab_today">Today</string>
+    <string name="tab_record">Record</string>
+    <string name="tab_health">Health</string>
+    <string name="tab_care">Care</string>
+</resources>
