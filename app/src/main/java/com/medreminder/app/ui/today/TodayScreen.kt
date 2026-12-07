@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -128,6 +129,22 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
             onSkipped = { scope.launch { repo.skip(listOf(d.dose.id), "today") }; logFor = null },
             onDismiss = { logFor = null })
     }
+    // Catch-up: earlier doses today that nobody answered (alarm missed, muted, phone off). One at a time, like the alarm.
+    var resumedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LifecycleResumeEffect(Unit) { resumedAt = System.currentTimeMillis(); onPauseOrDispose { } }
+    val unanswered by remember(p?.id, resumedAt) { p?.let { repo.observeUnanswered(it.id, resumedAt - CatchUp.afterMs) } ?: flowOf(emptyList()) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    var laterTick by remember { mutableIntStateOf(0) }
+    val pending = remember(unanswered, laterTick) { unanswered.filter { it.dose.id !in app.container.catchUpLater } }
+    if (logFor == null && menuFor == null && !pickExtra) pending.firstOrNull()?.let { d ->
+        LogDoseDialog(Format.medTitle(d.medName, d.strength, d.strengthUnit),
+            listOfNotNull(stringResource(R.string.catch_up_due, Format.time(d.dose.scheduledAt!!)), Format.amount(d.dose.amount, d.doseUnit),
+                if (d.dose.status == DoseStatus.MISSED) stringResource(R.string.catch_up_missed) else null).joinToString(" · "),
+            onTaken = { scope.launch { repo.answerPast(d.dose.id, taken = true) } },
+            onSkipped = { scope.launch { repo.answerPast(d.dose.id, taken = false) } },
+            onDismiss = { app.container.catchUpLater += pending.map { it.dose.id }; laterTick++ },
+            counter = if (pending.size > 1) stringResource(R.string.catch_up_count, 1, pending.size) else null)
+    }
     if (pickExtra) ExtraDosePicker(meds.filter { it.med.status == "active" }, onPick = { m ->
         scope.launch { repo.logDose(m.med.id, m.schedule?.times?.firstOrNull()?.amount ?: 1.0, if (m.schedule?.schedule?.kind == "prn") "prn" else "extra") }
         pickExtra = false
@@ -142,6 +159,8 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
         Header(p, if (date == today) stringResource(R.string.today_title) else Format.dayLabel(day), onSwitch = { switching = true }, onOpenSettings = onOpenSettings)
         if (switching) ProfileSwitcher(onDismiss = { switching = false })
         WeekStrip(date, today, onSelect = { day = it.toString() })
+        if (date != today) Text(stringResource(R.string.back_to_today), style = AppTheme.type.label, color = AppTheme.colors.accent,
+            modifier = Modifier.clickable { day = today.toString() }.padding(vertical = Space[1]))
         // Re-checked every time Today comes back to the front (e.g. returning from the settings screen).
         var resumeTick by remember { mutableLongStateOf(0L) }
         LifecycleResumeEffect(Unit) { resumeTick = System.currentTimeMillis(); onPauseOrDispose { } }
@@ -239,6 +258,12 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
     }
 }
 
+/** Doses older than this, still unanswered, are asked about when Today opens. Newer ones are the alarm's job. */
+object CatchUp {
+    /** Debug builds only: `--ei catch_up_after_min 1` on the launch intent shortens it for testing. */
+    @Volatile var afterMs = 30 * 60_000L
+}
+
 private fun frequency(m: com.medreminder.app.data.MedicationFull) = Format.scheduleSummary(m).substringBefore(" · ")
 
 private fun doseDetail(d: DoseWithMed) = listOfNotNull(d.dose.scheduledAt?.let(Format::time), Format.amount(d.dose.amount, d.doseUnit), Format.meal(d.mealInstruction)).joinToString(" · ")
@@ -288,7 +313,8 @@ private fun Header(p: ProfileEntity?, title: String, onSwitch: () -> Unit, onOpe
     val app = LocalContext.current.applicationContext as App
     val profiles by app.container.repo.observeProfiles().collectAsStateWithLifecycle(initialValue = emptyList())
     Row(Modifier.fillMaxWidth().padding(top = Space[4]), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space[2])) {
-        Text(title, style = AppTheme.type.headlineLg, color = AppTheme.colors.text, modifier = Modifier.weight(1f).semantics { heading() })
+        Text(title, style = if (title.length <= 6) AppTheme.type.headlineLg else AppTheme.type.headline, color = AppTheme.colors.text,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
         // Several people or pets: show whose day this is, tap to switch.
         if (p != null && profiles.size > 1) {
             val (bg, _) = avatarColors(AppTheme.colors, profiles.indexOfFirst { it.id == p.id }.coerceAtLeast(0))

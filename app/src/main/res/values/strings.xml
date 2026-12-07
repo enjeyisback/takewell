@@ -384,4 +384,47 @@
     <string name="next_dose_on">Next: %1$s, %2$s at %3$s.</string>
     <string name="see_that_day">See that day</string>
     <string name="tomorrow">tomorrow</string>
+    <string name="catch_up_due">Was due at %1$s</string>
+    <string name="catch_up_missed">recorded as missed</string>
+    <string name="catch_up_count">%1$d of %2$d</string>
+    <string name="course_length">Course length</string>
+    <string name="course_length_sub">Stop the reminders after a set number of days, like a course of antibiotics.</string>
+    <string name="course_for">Take for</string>
+    <string name="course_last_day">Last day: %1$s</string>
+    <string name="water_reminders">Water</string>
+    <string name="water_remind">Remind me to drink water</string>
+    <string name="water_remind_sub">A quiet notification during the day until you reach %1$d ml.</string>
+    <string name="water_every">Remind every</string>
+    <string name="water_from">From</string>
+    <string name="water_to">Until</string>
+    <plurals name="every_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <string name="channel_water">Water reminders</string>
+    <string name="water_notif_title">Time for a glass of water</string>
+    <string name="water_notif_body">%1$d of %2$d ml today</string>
+    <string name="water_add_250">+250 ml</string>
+    <string name="streak_title">Streak</string>
+    <plurals name="days_word">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <string name="streak_none_yet">Take every dose on a day to start a streak.</string>
+    <string name="streak_start">Take every dose today to start a new streak.</string>
+    <string name="streak_keep">Every dose taken. Keep it going today.</string>
+    <string name="streak_best">Best: %1$d days</string>
+    <string name="streak_30_days">last 30 days</string>
+    <string name="meds_scheduled">Scheduled</string>
+    <string name="meds_as_needed">As needed</string>
+    <string name="meds_paused">Paused</string>
+    <string name="pause_all">Pause all</string>
+    <string name="resume_all">Resume all</string>
+    <string name="pause_all_q">Pause all medicines?</string>
+    <string name="pause_all_body">No reminders will ring until you resume. History is kept. Useful when you stop for a while, like before a procedure.</string>
+    <string name="resume_all_q">Resume all medicines?</string>
+    <string name="resume_all_body">Reminders start again from now. Doses during the pause are not filled in.</string>
+    <string name="week_prev">Previous week</string>
+    <string name="week_next">Next week</string>
+    <string name="back_to_today">← Back to today</string>
 </resources>

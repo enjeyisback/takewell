@@ -22,6 +22,16 @@ object Adherence {
             DayStat(due.count { it.status == "taken" }, due.size)
         }
 
+    /** Longest run of days with every due dose taken. Days with nothing due neither count nor break a run. */
+    fun best(byDay: Map<LocalDate, DayStat>): Int {
+        var best = 0; var run = 0
+        for ((_, st) in byDay.toSortedMap()) {
+            if (st.due == 0) continue
+            if (st.taken == st.due) { run++; best = maxOf(best, run) } else run = 0
+        }
+        return best
+    }
+
     fun overall(days: Collection<DayStat>): Float? {
         val due = days.sumOf { it.due }
         return if (due == 0) null else days.sumOf { it.taken }.toFloat() / due

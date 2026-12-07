@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
 
     /** Debug only: `adb shell am start -n com.medreminder.app/.MainActivity --ei seed_alarm_in 2` adds a dose N minutes from now. */
     private fun debugSeed() {
+        if (BuildConfig.DEBUG) intent.getIntExtra("catch_up_after_min", -1).takeIf { it >= 0 }?.let { com.medreminder.app.ui.today.CatchUp.afterMs = it * 60_000L }
         val minutes = intent.getIntExtra("seed_alarm_in", -1)
         if (!BuildConfig.DEBUG || minutes < 0) return
         val repo = (application as App).container.repo

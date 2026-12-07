@@ -60,7 +60,8 @@ object Format {
             "cycle" -> "${s.cycleOnDays} days on, ${s.cycleOffDays} off"
             else -> s.kind
         }
-        return "$freq · $times" + if (m.schedule.steps.isNotEmpty()) " · changing dose" else ""
+        val until = s.endDate?.let { " · until " + java.time.LocalDate.parse(it).format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) }.orEmpty()
+        return "$freq · $times" + (if (m.schedule.steps.isNotEmpty()) " · changing dose" else "") + until
     }
 
     /** "Today", "Yesterday", or "Sat, 5 Dec" for a local_date string. */

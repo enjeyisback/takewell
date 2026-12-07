@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.outlined.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Air
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Medication
@@ -123,7 +124,10 @@ private data class Form(
     val stockQty: String = "",
     val stockLow: Double = 7.0,
     val keepSpacing: Boolean = false,
+    val course: Boolean = false,      // course length: stop after [courseDays] days from today
+    val courseDays: Double = 7.0,
 ) : java.io.Serializable {
+    fun courseEnd(): java.time.LocalDate = java.time.LocalDate.now().plusDays(courseDays.toLong() - 1)
     val kind get() = when (tab) { 2 -> "prn"; 0 -> "daily"; else -> listOf(INTERVAL_KINDS[intervalUnit], "weekdays", "cycle")[periodic] }
     val hourly get() = kind == "every_n_hours"
     fun amountAt(t: LocalTime) = perTime[t] ?: amount
@@ -141,6 +145,7 @@ private data class Form(
         cycleOff = if (kind == "cycle") cycleOff.toInt() else null,
         keepDoseSpacing = keepSpacing && tab == 0 && times.size > 1,
         notes = notes, stockEnabled = stock, stockQty = stockQty.replace(',', '.').toDoubleOrNull(), stockLowAt = stockLow,
+        endDate = if (course && tab != 2) courseEnd() else null,
     )
 
     companion object {
@@ -169,6 +174,8 @@ private data class Form(
                 notes = m.med.notes.orEmpty(),
                 keepSpacing = s?.keepDoseSpacing ?: false,
                 stock = m.med.stockEnabled, stockQty = m.med.stockQty?.let(Format::num).orEmpty(), stockLow = m.med.stockLowAt ?: 7.0,
+                course = s?.endDate != null,
+                courseDays = s?.endDate?.let { (java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), java.time.LocalDate.parse(it)) + 1).coerceIn(1, 365).toDouble() } ?: 7.0,
             )
         }
     }
@@ -243,6 +250,14 @@ fun AddMedicationScreen(medId: String? = null, onDone: () -> Unit) {
                                 suffix = DOSE_UNITS[form.doseUnit] + "s", error = if (stockBad && showErrors) stringResource(R.string.err_number) else null,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                             Stepper(form.stockLow, { f = form.copy(stockLow = it) }, min = 0.0, max = 200.0, unit = stringResource(R.string.unit_left), label = stringResource(R.string.label_remind_at))
+                        }
+                    }
+                    if (form.tab != 2) DetailCard(stringResource(R.string.course_length), Icons.Outlined.DateRange, form.course, onOpen = { f = form.copy(course = true) }) {
+                        SettingsRow(stringResource(R.string.course_length), SettingsRowKind.Toggle, subtitle = stringResource(R.string.course_length_sub),
+                            checked = form.course, onCheckedChange = { f = form.copy(course = it) })
+                        if (form.course) {
+                            Stepper(form.courseDays, { f = form.copy(courseDays = it) }, min = 1.0, max = 365.0, unit = stringResource(R.string.unit_days), label = stringResource(R.string.course_for))
+                            Text(stringResource(R.string.course_last_day, Format.dayLabel(form.courseEnd().toString())), style = AppTheme.type.bodySm, color = c.textMuted)
                         }
                     }
                     if (form.tab != 2) DetailCard(stringResource(R.string.taper), Icons.AutoMirrored.Outlined.TrendingDown, form.taper, onOpen = { f = form.copy(taper = true) }) {

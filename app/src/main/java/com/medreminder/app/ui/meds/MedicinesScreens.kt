@@ -1,5 +1,9 @@
 package com.medreminder.app.ui.meds
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,6 +78,18 @@ private fun BackHeader(title: String, onBack: () -> Unit, action: (@Composable (
 @Composable
 fun MedicinesScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
     val app = LocalContext.current.applicationContext as App
+    val allScope = rememberCoroutineScope()
+    var confirmAll by remember { mutableStateOf(0) } // 1 pause all, 2 resume all
+    if (confirmAll != 0) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmAll = 0 },
+        title = { Text(stringResource(if (confirmAll == 1) R.string.pause_all_q else R.string.resume_all_q)) },
+        text = { Text(stringResource(if (confirmAll == 1) R.string.pause_all_body else R.string.resume_all_body)) },
+        confirmButton = { androidx.compose.material3.TextButton({
+            val pause = confirmAll == 1; confirmAll = 0
+            app.container.activeProfile.value?.let { p -> allScope.launch { app.container.repo.setAllPaused(p.id, pause) } }
+        }) { Text(stringResource(if (confirmAll == 1) R.string.pause_all else R.string.resume_all)) } },
+        dismissButton = { androidx.compose.material3.TextButton({ confirmAll = 0 }) { Text(stringResource(R.string.cancel)) } },
+    )
     val profile by app.container.activeProfile.collectAsStateWithLifecycle()
     val meds by remember(profile?.id) { profile?.let { app.container.repo.observeMeds(it.id) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
     val c = AppTheme.colors
@@ -87,19 +103,20 @@ fun MedicinesScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
             EmptyState(Icons.Outlined.Medication, stringResource(R.string.empty_today_title), stringResource(R.string.empty_today_body),
                 actionLabel = stringResource(R.string.action_add_medicine), onAction = onAdd)
         } else {
-            GroupedList(rows = list.map { m -> {
-                val left = if (m.med.stockEnabled && m.med.stockQty != null) " · " + stringResource(R.string.n_left, Format.amount(m.med.stockQty, m.med.doseUnit)) else ""
-                PersonRow(
-                    Format.medTitle(m.med.name, m.med.strength, m.med.strengthUnit), Format.scheduleSummary(m) + left,
-                    avatar = { IconBadge(Icons.Outlined.Medication, c.accent, c.avatarBlue) },
-                    onClick = { onOpen(m.med.id) },
-                    trailing = when {
-                        m.med.status == "paused" -> ({ StatusPill(ChipStatus.Paused) })
-                        m.isLow() -> ({ StatusPill(ChipStatus.LowStock) })
-                        else -> null
-                    },
-                )
-            } })
+            // Grouped like the Today tab thinks about them: on a schedule, as needed, paused.
+            val scheduled = list.filter { it.med.status == "active" && it.schedule?.schedule?.kind != "prn" }
+            val prn = list.filter { it.med.status == "active" && it.schedule?.schedule?.kind == "prn" }
+            val paused = list.filter { it.med.status == "paused" }
+            listOf(R.string.meds_scheduled to scheduled, R.string.meds_as_needed to prn, R.string.meds_paused to paused).forEach { (title, group) ->
+                if (group.isEmpty()) return@forEach
+                SectionHeader(stringResource(title), trailingText = group.size.toString())
+                GroupedList(rows = group.map { m -> { MedRow(m, onOpen) } })
+            }
+            val anyActive = scheduled.isNotEmpty() || prn.isNotEmpty()
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                AppButton(stringResource(if (anyActive) R.string.pause_all else R.string.resume_all), { confirmAll = if (anyActive) 1 else 2 },
+                    variant = ButtonVariant.Tonal, size = ButtonSize.Sm, icon = if (anyActive) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
+            }
         }
     }
 }
@@ -188,4 +205,20 @@ fun MedicationDetailScreen(medId: String, onBack: () -> Unit, onEdit: () -> Unit
             dismissButton = { TextButton({ confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+@Composable
+private fun MedRow(m: MedicationFull, onOpen: (String) -> Unit) {
+    val c = AppTheme.colors
+    val left = if (m.med.stockEnabled && m.med.stockQty != null) " · " + stringResource(R.string.n_left, Format.amount(m.med.stockQty, m.med.doseUnit)) else ""
+    PersonRow(
+        Format.medTitle(m.med.name, m.med.strength, m.med.strengthUnit), Format.scheduleSummary(m) + left,
+        avatar = { IconBadge(Icons.Outlined.Medication, c.accent, c.avatarBlue) },
+        onClick = { onOpen(m.med.id) },
+        trailing = when {
+            m.med.status == "paused" -> ({ StatusPill(ChipStatus.Paused) })
+            m.isLow() -> ({ StatusPill(ChipStatus.LowStock) })
+            else -> null
+        },
+    )
 }

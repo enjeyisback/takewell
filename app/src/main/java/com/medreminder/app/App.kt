@@ -29,6 +29,8 @@ class AppContainer(app: Application) {
     val db: AppDatabase by lazy { AppDatabase.create(app) }
     val scheduler = AlarmScheduler(app) { db.doses() }
     val settings = SettingsStore(app)
+    /** Catch-up doses the user put off with "Later" in this run of the app; asked again next time it starts. */
+    val catchUpLater: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
     val repo: DoseRepository by lazy { DoseRepository(db, scheduler, RefillNotifier(app)) }
     val health: com.medreminder.app.data.HealthRepository by lazy { com.medreminder.app.data.HealthRepository(db) }
 
@@ -52,6 +54,7 @@ class App : Application() {
         AlarmService.createChannel(this)
         DailyWorker.schedule(this)
         com.medreminder.app.update.UpdateWorker.schedule(this)
+        container.scope.launch { com.medreminder.app.alarm.WaterReminder.apply(this@App, container.settings.current()) }
         // Safety net on every process start: top up the dose window and re-arm.
         container.scope.launch {
             container.repo.ensureSelf()

@@ -1,6 +1,14 @@
 package com.medreminder.app.ui.today
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,36 +64,60 @@ import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
 
-/** One row of 7 days (this week); the selected day gets a soft pill, today a dark dot behind its letter. */
+/**
+ * One row of 7 days around [selected]; the selected day gets a soft pill, today a dark dot behind its letter.
+ * ‹ › (or a swipe) moves a week back or forward, keeping the same weekday selected.
+ */
 @Composable
 fun WeekStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     val c = AppTheme.colors
     val first: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
     val start = selected.with(TemporalAdjusters.previousOrSame(first))
-    Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Space[1])) {
-        for (i in 0L until 7L) {
-            val d = start.plusDays(i)
-            val isSel = d == selected
-            val isToday = d == today
-            Column(
-                Modifier.weight(1f)
-                    .background(if (isSel) c.surfaceSunken2 else Color.Transparent, RoundedCornerShape(Radius.lg))
-                    .selectable(isSel, role = Role.Tab, onClick = { onSelect(d) })
-                    .padding(vertical = Space[2]),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Space[1]),
-            ) {
-                Box(
-                    Modifier.size(28.dp).background(if (isToday) c.inverse else Color.Transparent, CircleShape),
-                    contentAlignment = Alignment.Center,
+    var drag by remember { mutableFloatStateOf(0f) }
+    Row(
+        modifier.fillMaxWidth().pointerInput(selected) {
+            detectHorizontalDragGestures(
+                onDragStart = { drag = 0f },
+                onDragEnd = { if (drag > 120f) onSelect(selected.minusWeeks(1)) else if (drag < -120f) onSelect(selected.plusWeeks(1)) },
+            ) { _, dx -> drag += dx }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WeekArrow(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.week_prev)) { onSelect(selected.minusWeeks(1)) }
+        Row(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (i in 0L until 7L) {
+                val d = start.plusDays(i)
+                val isSel = d == selected
+                val isToday = d == today
+                Column(
+                    Modifier.weight(1f)
+                        .background(if (isSel) c.surfaceSunken2 else Color.Transparent, RoundedCornerShape(Radius.lg))
+                        .selectable(isSel, role = Role.Tab, onClick = { onSelect(d) })
+                        .padding(vertical = Space[2]),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space[1]),
                 ) {
-                    Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = AppTheme.type.labelSm,
-                        color = if (isToday) c.onInverse else c.textMuted)
+                    Box(
+                        Modifier.size(28.dp).background(if (isToday) c.inverse else Color.Transparent, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = AppTheme.type.labelSm,
+                            color = if (isToday) c.onInverse else c.textMuted)
+                    }
+                    Text(d.dayOfMonth.toString(), style = AppTheme.type.title.copy(fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal),
+                        color = if (d.isAfter(today) && !isSel) c.textMuted else c.text)
                 }
-                Text(d.dayOfMonth.toString(), style = AppTheme.type.title.copy(fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal),
-                    color = if (d.isAfter(today) && !isSel) c.textMuted else c.text)
             }
         }
+        WeekArrow(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.week_next)) { onSelect(selected.plusWeeks(1)) }
+    }
+}
+
+@Composable
+private fun WeekArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.size(width = 28.dp, height = 48.dp).clickable(onClick = onClick, role = Role.Button).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = AppTheme.colors.textMuted, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -167,12 +199,12 @@ fun DoseItem(
 
 /** Tap a dose: two big answers, Skipped and Taken, and "Later" to close. */
 @Composable
-fun LogDoseDialog(title: String, detail: String, onTaken: () -> Unit, onSkipped: () -> Unit, onDismiss: () -> Unit) {
+fun LogDoseDialog(title: String, detail: String, onTaken: () -> Unit, onSkipped: () -> Unit, onDismiss: () -> Unit, counter: String? = null) {
     val c = AppTheme.colors
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(Radius.xl), color = c.surface) {
             Column(Modifier.padding(Space[5]), verticalArrangement = Arrangement.spacedBy(Space[4]), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.dose_sheet_q), style = AppTheme.type.labelSm, color = c.textMuted)
+                Text(listOfNotNull(counter, stringResource(R.string.dose_sheet_q)).joinToString(" · "), style = AppTheme.type.labelSm, color = c.textMuted)
                 Text(title, style = AppTheme.type.headline, color = c.text)
                 Text(detail, style = AppTheme.type.bodySm, color = c.textMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(Space[3])) {

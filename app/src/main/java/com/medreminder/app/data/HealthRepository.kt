@@ -1,6 +1,7 @@
 package com.medreminder.app.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -48,4 +49,8 @@ class HealthRepository(private val db: AppDatabase, private val zone: () -> Zone
     }
 
     suspend fun delete(id: String) = dao.delete(id)
+
+    /** Water logged on [date], in ml (for the water reminder: stop once the goal is reached). */
+    suspend fun waterOn(profileId: String, date: LocalDate): Double =
+        dao.observeRange(profileId, date.toString(), date.toString()).first().filter { it.kind == HealthKind.Water.key }.sumOf { it.value }
 }

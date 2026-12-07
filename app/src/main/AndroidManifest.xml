@@ -51,6 +51,7 @@
 
         <receiver android:name=".alarm.AlarmReceiver" android:exported="false" />
         <receiver android:name=".alarm.NotificationActionReceiver" android:exported="false" />
+        <receiver android:name=".alarm.WaterActionReceiver" android:exported="false" />
         <receiver android:name=".alarm.SystemEventsReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

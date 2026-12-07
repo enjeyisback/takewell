@@ -1,6 +1,16 @@
 package com.medreminder.app.ui.record
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.unit.dp
+import com.medreminder.app.ui.theme.AppTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -104,6 +114,7 @@ fun RecordScreen() {
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         ScreenHeader(stringResource(R.string.tab_record), actionIcon = Icons.Outlined.IosShare, actionLabel = stringResource(R.string.share_report), onAction = { sharing = true })
+        StreakCard(profile?.id, today)
         MonthCalendar(
             month = ym.month.getDisplayName(TextStyle.FULL_STANDALONE, locale) + if (ym.year != today.year) " ${ym.year}" else "",
             summary = overall?.let { stringResource(R.string.month_adherence, (it * 100).toInt()) } ?: stringResource(R.string.month_no_doses),
@@ -170,3 +181,44 @@ fun DoseLogRow(d: DoseWithMed, now: Long, showMed: Boolean = true) {
 
 /** A dose taken this many minutes after its slot shows as late. */
 private const val LATE_MINUTES = 30
+
+/** Top of Progress: current streak in big numbers, best streak, and the last 30 days as a ring. */
+@Composable
+private fun StreakCard(profileId: String?, today: LocalDate) {
+    val repo = (LocalContext.current.applicationContext as App).container.repo
+    val history by remember(profileId) { profileId?.let { repo.observeRange(it, today.minusDays(179), today) } ?: flowOf(emptyList()) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val byDay = remember(history) {
+        Adherence.byDay(history.map { DoseFact(LocalDate.parse(it.dose.localDate), it.dose.status, it.dose.kind == "scheduled", it.dose.scheduledAt) }, System.currentTimeMillis())
+    }
+    val streak = Adherence.streak(byDay, today)
+    val best = Adherence.best(byDay)
+    val month = byDay.filterKeys { !it.isBefore(today.minusDays(29)) }.values
+    val c = AppTheme.colors
+    androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(com.medreminder.app.ui.theme.Radius.xl), color = c.accent, contentColor = c.onAccent,
+        modifier = Modifier.fillMaxWidth()) {
+        androidx.compose.foundation.layout.Row(Modifier.padding(Space[5]), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space[1])) {
+                Text(stringResource(R.string.streak_title), style = AppTheme.type.title)
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+                    Text(streak.toString(), style = AppTheme.type.display.copy(fontSize = androidx.compose.ui.unit.TextUnit(56f, androidx.compose.ui.unit.TextUnitType.Sp)))
+                    Text(" " + pluralStringResource(R.plurals.days_word, streak), style = AppTheme.type.titleLg, modifier = Modifier.padding(bottom = Space[2]))
+                }
+                Text(when {
+                    streak == 0 && month.sumOf { it.due } == 0 -> stringResource(R.string.streak_none_yet)
+                    streak == 0 -> stringResource(R.string.streak_start)
+                    else -> stringResource(R.string.streak_keep)
+                }, style = AppTheme.type.bodySm)
+                if (best > streak) Text(stringResource(R.string.streak_best, best), style = AppTheme.type.labelSm)
+            }
+            val taken = month.sumOf { it.taken }; val due = month.sumOf { it.due }
+            if (due > 0) Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                androidx.compose.foundation.layout.Box(Modifier.size(76.dp).background(c.surface, CircleShape), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    CircularProgressIndicator(progress = { taken / due.toFloat() }, modifier = Modifier.size(68.dp), color = c.accent, trackColor = c.surfaceSunken, strokeWidth = 7.dp)
+                    Text("${taken * 100 / due}%", style = AppTheme.type.label, color = c.text)
+                }
+                Text(stringResource(R.string.streak_30_days), style = AppTheme.type.labelSm, modifier = Modifier.padding(top = Space[1]))
+            }
+        }
+    }
+}

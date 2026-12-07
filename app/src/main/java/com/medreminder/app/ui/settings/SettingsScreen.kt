@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -72,6 +73,8 @@ fun SettingsScreen(onBack: () -> Unit, checkUpdatesOnOpen: Boolean = false) {
     var styleDialog by remember { mutableStateOf(false) }
     var roundsDialog by remember { mutableStateOf(false) }
     var mealEdit by remember { mutableStateOf<Int?>(null) }
+    var waterEdit by remember { mutableStateOf<Int?>(null) }
+    var waterEveryDialog by remember { mutableStateOf(false) }
     var licences by remember { mutableStateOf(false) }
     var confirmWipe by remember { mutableStateOf(false) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
@@ -131,6 +134,44 @@ fun SettingsScreen(onBack: () -> Unit, checkUpdatesOnOpen: Boolean = false) {
                 SettingsRow(stringResource(res), SettingsRowKind.Value,
                     value = runCatching { Format.localTime(java.time.LocalTime.parse(s.meals[i])) }.getOrDefault(s.meals.getOrNull(i).orEmpty()),
                     onClick = { mealEdit = i })
+            }
+        }
+
+        Group(stringResource(R.string.water_reminders)) {
+            fun water(on: Boolean? = null, every: Int? = null, from: String? = null, to: String? = null) = scope.launch {
+                store.setWater(on, every, from, to); com.medreminder.app.alarm.WaterReminder.apply(context, store.current())
+            }
+            val fromT = runCatching { java.time.LocalTime.parse(s.waterFrom) }.getOrDefault(java.time.LocalTime.of(8, 0))
+            val toT = runCatching { java.time.LocalTime.parse(s.waterTo) }.getOrDefault(java.time.LocalTime.of(21, 0))
+            SettingsRow(stringResource(R.string.water_remind), SettingsRowKind.Toggle,
+                subtitle = stringResource(R.string.water_remind_sub, com.medreminder.app.ui.health.WATER_GOAL_ML),
+                checked = s.waterOn, onCheckedChange = { water(on = it) })
+            if (s.waterOn) {
+                SettingsRow(stringResource(R.string.water_every), SettingsRowKind.Value,
+                    value = pluralStringResource(R.plurals.every_hours, s.waterEveryHours, s.waterEveryHours), onClick = { waterEveryDialog = true })
+                SettingsRow(stringResource(R.string.water_from), SettingsRowKind.Value, value = Format.localTime(fromT), onClick = { waterEdit = 0 })
+                SettingsRow(stringResource(R.string.water_to), SettingsRowKind.Value, value = Format.localTime(toT), onClick = { waterEdit = 1 })
+            }
+            if (waterEveryDialog) AlertDialog(
+                onDismissRequest = { waterEveryDialog = false },
+                title = { Text(stringResource(R.string.water_every)) },
+                text = { Column(verticalArrangement = Arrangement.spacedBy(Space[2])) {
+                    listOf(1, 2, 3, 4).forEach { h -> OptionRow(pluralStringResource(R.plurals.every_hours, h, h), s.waterEveryHours == h, { water(every = h); waterEveryDialog = false }) }
+                } },
+                confirmButton = {}, dismissButton = { TextButton({ waterEveryDialog = false }) { Text(stringResource(R.string.cancel)) } },
+            )
+            waterEdit?.let { which ->
+                val t = if (which == 0) fromT else toT
+                val state = androidx.compose.material3.rememberTimePickerState(t.hour, t.minute, android.text.format.DateFormat.is24HourFormat(context))
+                AlertDialog(
+                    onDismissRequest = { waterEdit = null },
+                    confirmButton = { TextButton({
+                        val v = "%02d:%02d".format(state.hour, state.minute)
+                        if (which == 0) water(from = v) else water(to = v); waterEdit = null
+                    }) { Text(stringResource(R.string.ok)) } },
+                    dismissButton = { TextButton({ waterEdit = null }) { Text(stringResource(R.string.cancel)) } },
+                    text = { androidx.compose.material3.TimePicker(state) },
+                )
             }
         }
 

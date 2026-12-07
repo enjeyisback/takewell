@@ -6,6 +6,7 @@ import com.medreminder.app.domain.ScheduleEngine
 import com.medreminder.app.domain.ScheduleSpec
 import com.medreminder.app.domain.TimeSpec
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
@@ -38,6 +39,7 @@ data class NewMedication(
     val stockLowAt: Double? = null,
     val keepDoseSpacing: Boolean = false,
     val steps: List<Pair<Int, Double>> = emptyList(),   // tapering: (days, amount)
+    val endDate: LocalDate? = null,                      // course length: last day with doses (inclusive)
 )
 
 /**
@@ -122,7 +124,8 @@ class DoseRepository(
     private suspend fun insertSchedule(medId: String, m: NewMedication, t: Long) {
         val schedId = id()
         meds.insertSchedule(ScheduleEntity(schedId, medId, m.kind, intervalN = m.intervalN, weekdaysMask = m.weekdaysMask,
-            cycleOnDays = m.cycleOn, cycleOffDays = m.cycleOff, keepDoseSpacing = m.keepDoseSpacing, startDate = today().toString(), createdAt = t, updatedAt = t))
+            cycleOnDays = m.cycleOn, cycleOffDays = m.cycleOff, keepDoseSpacing = m.keepDoseSpacing, startDate = today().toString(),
+            endDate = m.endDate?.toString(), createdAt = t, updatedAt = t))
         meds.insertTimes(m.times.distinctBy { it.first }.map { (time, amt) -> ScheduleTimeEntity(id(), schedId, "%02d:%02d".format(time.hour, time.minute), amt) })
         if (m.steps.isNotEmpty()) meds.insertSteps(m.steps.mapIndexed { i, (days, amt) -> ScheduleStepEntity(id(), schedId, i, days, amt) })
     }
@@ -134,6 +137,21 @@ class DoseRepository(
         meds.updateMed(med.copy(status = status, updatedAt = t))
         if (status == "active") generateFor(med.copy(status = status)) else doses.deleteFutureUpcoming(medId, t)
     }
+
+    /** Pause or resume every medicine of a profile (Meds tab). Archived ones are left alone. */
+    suspend fun setAllPaused(profileId: String, paused: Boolean) {
+        val from = if (paused) "active" else "paused"
+        meds.observeFullForProfile(profileId).first().filter { it.med.status == from }.forEach { setStatus(it.med.id, if (paused) "paused" else "active") }
+    }
+
+    /** Catch-up answer for a past dose: closes an open one, or corrects one already recorded as missed. */
+    suspend fun answerPast(id: String, taken: Boolean) = write {
+        val t = now(); val status = if (taken) DoseStatus.TAKEN else DoseStatus.SKIPPED
+        val changed = doses.close(id, status, t, "catch_up") == 1 || doses.amendMissed(id, status, t, "catch_up") == 1
+        if (changed && taken) doses.get(id)?.let { useStock(it.medicationId, it.amount) }
+    }
+
+    fun observeUnanswered(profileId: String, before: Long): Flow<List<DoseWithMed>> = doses.observeUnanswered(profileId, today().toString(), before)
 
     suspend fun refill(medId: String, add: Double) = write {
         val med = meds.get(medId) ?: return@write

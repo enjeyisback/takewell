@@ -96,6 +96,11 @@ interface DoseDao {
     @Query("$DOSE_WITH_MED WHERE d.profile_id = :profileId AND d.status = 'upcoming' AND d.scheduled_at > :after ORDER BY d.scheduled_at LIMIT 1")
     fun observeNextUpcoming(profileId: String, after: Long): Flow<DoseWithMed?>
 
+    /** Today's scheduled doses that are past and still unanswered (open) or were recorded as missed. */
+    @Query("""$DOSE_WITH_MED WHERE d.profile_id = :profileId AND d.local_date = :date AND d.kind = 'scheduled'
+              AND d.scheduled_at < :before AND d.status IN ('upcoming','missed') ORDER BY d.scheduled_at""")
+    fun observeUnanswered(profileId: String, date: String, before: Long): Flow<List<DoseWithMed>>
+
     @Query("$DOSE_WITH_MED WHERE d.profile_id = :profileId AND d.local_date BETWEEN :from AND :to ORDER BY COALESCE(d.scheduled_at, d.action_at)")
     fun observeRange(profileId: String, from: String, to: String): Flow<List<DoseWithMed>>
 
@@ -122,6 +127,11 @@ interface DoseDao {
     @Query("""UPDATE dose SET status = :status, action_at = :at, action_source = :source, fire_at = NULL, updated_at = :at
               WHERE id = :id AND status IN ('upcoming','ringing','snoozed')""")
     suspend fun close(id: String, status: String, at: Long, source: String): Int
+
+    /** Catch-up: a dose recorded as missed can still be answered later as taken or skipped. */
+    @Query("""UPDATE dose SET status = :status, action_at = :at, action_source = :source, updated_at = :at
+              WHERE id = :id AND status = 'missed'""")
+    suspend fun amendMissed(id: String, status: String, at: Long, source: String): Int
 
     @Query("""UPDATE dose SET status = 'snoozed', fire_at = :until, snooze_count = snooze_count + 1, updated_at = :now
               WHERE id = :id AND status IN ('upcoming','ringing','snoozed')""")
