@@ -69,15 +69,15 @@ private fun androidx.compose.foundation.layout.RowScope.NavItem(tab: Tab, select
     val c = AppTheme.colors
     val isSel = tab == selected
     val color = if (isSel) c.accent else c.textMuted
-    Column(
-        Modifier.weight(1f).height(Size.bottomNav).selectable(isSel, role = Role.Tab, onClick = { onSelect(tab) }),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-    ) {
-        Box(
-            Modifier.background(if (isSel) c.accentSoft else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) { Icon(if (isSel) tab.iconSelected else tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp)) }
-        Text(stringResource(tab.label), style = AppTheme.type.labelSm, color = color)
+    Box(Modifier.weight(1f).height(Size.bottomNav).selectable(isSel, role = Role.Tab, onClick = { onSelect(tab) }), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.background(if (isSel) c.accentSoft else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(18.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(if (isSel) tab.iconSelected else tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+            Text(stringResource(tab.label), style = AppTheme.type.labelSm, color = color, maxLines = 1)
+        }
     }
 }

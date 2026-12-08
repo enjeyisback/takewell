@@ -23,6 +23,7 @@ import com.medreminder.app.data.DoseRepository
 import com.medreminder.app.data.MedicationEntity
 import com.medreminder.app.domain.Occurrence
 import com.medreminder.app.ui.components.OptionRow
+import com.medreminder.app.ui.components.HeaderButton
 import com.medreminder.app.ui.theme.Radius
 import java.time.LocalDate
 import androidx.compose.foundation.layout.Column
@@ -121,6 +122,8 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
 
     var menuFor by remember { mutableStateOf<DoseWithMed?>(null) }
     var logFor by remember { mutableStateOf<DoseWithMed?>(null) }
+    var editFor by remember { mutableStateOf<DoseWithMed?>(null) }
+    editFor?.let { d -> EditDoseDialog(d, onOpenMed = { onOpenMed(d.dose.medicationId) }, onDismiss = { editFor = null }) }
     var pickExtra by remember { mutableStateOf(false) }
     menuFor?.let { d -> DoseMenu(d, onOpenMed = { onOpenMed(d.dose.medicationId) }, onDismiss = { menuFor = null }) }
     logFor?.let { d ->
@@ -151,12 +154,15 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
     }, onDismiss = { pickExtra = false })
 
     Box(Modifier.fillMaxSize()) {
+    TodayBackdrop()
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = 96.dp),
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         var switching by remember { mutableStateOf(false) }
-        Header(p, if (date == today) stringResource(R.string.today_title) else Format.dayLabel(day), onSwitch = { switching = true }, onOpenSettings = onOpenSettings)
+        Header(p, if (date == today) stringResource(R.string.today_title) else Format.dayLabel(day),
+            date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d", java.util.Locale.getDefault())),
+            onSwitch = { switching = true }, onOpenSettings = onOpenSettings, onAdd = if (medCount != 0) onAddMedicine else null)
         if (switching) ProfileSwitcher(onDismiss = { switching = false })
         WeekStrip(date, today, onSelect = { day = it.toString() })
         if (date != today) Text(stringResource(R.string.back_to_today), style = AppTheme.type.label, color = AppTheme.colors.accent,
@@ -180,12 +186,13 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
                 if (plan.isEmpty()) EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_day_title), stringResource(R.string.nothing_day_body))
                 else {
                     Text(stringResource(R.string.preview_note), style = AppTheme.type.bodySm, color = AppTheme.colors.textMuted)
-                    plan.groupBy { it.second.at }.forEach { (at, group) ->
-                        TimeGroupCard(Format.time(at.toEpochMilli()), muted = null, onToggleSound = {}, rows = group.map { (m, o) -> {
-                            DoseItem(Format.medTitle(m.name, m.strength, m.strengthUnit),
+                    Column {
+                        plan.forEachIndexed { i, (m, o) ->
+                            TimelineDose(Format.time(o.at.toEpochMilli()), Format.medTitle(m.name, m.strength, m.strengthUnit),
                                 listOfNotNull(Format.amount(o.amount, m.doseUnit), byId[m.id]?.let(::frequency)).joinToString(" · "),
-                                DoseLook.Planned, onClick = { onOpenMed(m.id) }, onMore = null)
-                        } })
+                                DoseLook.Planned, m.doseUnit, isFirst = i == 0, isLast = i == plan.lastIndex,
+                                onClick = { onOpenMed(m.id) }, onMore = null)
+                        }
                     }
                 }
             }
@@ -206,55 +213,47 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
                     else EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_today_title), stringResource(R.string.nothing_today_body))
                 }
                 val editable = !date.isAfter(today)
-                scheduled.groupBy { it.dose.scheduledAt!! }.forEach { (at, group) ->
-                    val open = group.filter { it.dose.status == DoseStatus.UPCOMING && (it.dose.scheduledAt ?: 0) > now }
-                    val muted = if (open.isEmpty()) null else open.all(::isMuted)
-                    TimeGroupCard(Format.time(at), muted, onToggleSound = { scope.launch { open.forEach { repo.setMuted(it.dose.id, muted != true) } } },
-                        rows = group.map { d -> {
-                            val isOpen = d.dose.status in DoseStatus.OPEN
-                            DoseItem(Format.medTitle(d.medName, d.strength, d.strengthUnit), rowDetail(d, now, byId[d.dose.medicationId]), look(d, now),
-                                onClick = if (isOpen && editable) ({ logFor = d }) else ({ onOpenMed(d.dose.medicationId) }),
-                                onMore = if (isOpen) ({ menuFor = d }) else null)
-                        } })
+                if (scheduled.isNotEmpty()) {
+                    val taken = scheduled.count { it.dose.status == DoseStatus.TAKEN }
+                    val skipped = scheduled.count { it.dose.status == DoseStatus.SKIPPED || it.dose.status == DoseStatus.MISSED }
+                    ProgressSummaryCard(stringResource(if (date == today) R.string.progress_today_title else R.string.progress_day_title),
+                        taken, skipped, scheduled.size - taken - skipped, scheduled.size)
+                }
+                val ordered = scheduled.sortedBy { it.dose.scheduledAt }
+                Column {
+                    ordered.forEachIndexed { i, d ->
+                        val isOpen = d.dose.status in DoseStatus.OPEN
+                        TimelineDose(Format.time(d.dose.scheduledAt!!), Format.medTitle(d.medName, d.strength, d.strengthUnit),
+                            rowDetail(d, now, byId[d.dose.medicationId]), look(d, now), d.doseUnit,
+                            isFirst = i == 0, isLast = i == ordered.lastIndex,
+                            onClick = when {
+                                isOpen && editable -> ({ logFor = d })
+                                isEditable(d) -> ({ editFor = d })
+                                else -> ({ onOpenMed(d.dose.medicationId) })
+                            },
+                            onMore = if (isOpen) ({ menuFor = d }) else if (isEditable(d)) ({ editFor = d }) else null)
+                    }
                 }
                 // As needed: PRN medicines, extra doses logged this day, and a way to log one more.
                 val extras = list.filter { it.dose.scheduledAt == null }
                 val prn = meds.filter { it.med.status == "active" && it.schedule?.schedule?.kind == "prn" }
                 if (date == today || extras.isNotEmpty()) {
-                    SectionHeader(stringResource(R.string.as_needed_section))
-                    val rows = mutableListOf<@Composable () -> Unit>()
-                    extras.forEach { d -> rows += {
-                        Box(Modifier.padding(horizontal = Space[4])) {
-                            DoseItem(Format.medTitle(d.medName, d.strength, d.strengthUnit),
-                                stringResource(R.string.taken_at, Format.time(d.dose.actionAt ?: now)) + " · " + Format.amount(d.dose.amount, d.doseUnit),
-                                DoseLook.Taken, onClick = { onOpenMed(d.dose.medicationId) }, onMore = null)
-                        }
-                    } }
-                    if (date == today) prn.forEach { m -> rows += {
-                        Box(Modifier.padding(horizontal = Space[4])) {
-                            DoseItem(Format.medTitle(m.med.name, m.med.strength, m.med.strengthUnit), stringResource(R.string.as_needed_sub, Format.amount(1.0, m.med.doseUnit)),
-                                DoseLook.Open, onClick = { scope.launch { repo.logDose(m.med.id, 1.0) } }, onMore = null)
-                        }
-                    } }
-                    if (date == today) rows += {
-                        Row(Modifier.fillMaxWidth().clickable { pickExtra = true }.padding(Space[4]), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Add, null, tint = AppTheme.colors.accent, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(Space[2]))
-                            Text(stringResource(R.string.log_extra), style = AppTheme.type.label, color = AppTheme.colors.accent)
-                        }
+                    TodaySectionTitle(stringResource(R.string.as_needed_section))
+                    val logLabel = stringResource(R.string.action_taken)
+                    extras.forEach { d ->
+                        AsNeededCard(Format.medTitle(d.medName, d.strength, d.strengthUnit),
+                            stringResource(R.string.taken_at, Format.time(d.dose.actionAt ?: now)) + " · " + Format.amount(d.dose.amount, d.doseUnit),
+                            d.doseUnit, Format.time(d.dose.actionAt ?: now), onClick = { editFor = d }, onLog = null, logLabel = logLabel)
                     }
-                    GroupedList(rows = rows)
+                    if (date == today) prn.forEach { m ->
+                        AsNeededCard(Format.medTitle(m.med.name, m.med.strength, m.med.strengthUnit), stringResource(R.string.as_needed_sub, Format.amount(1.0, m.med.doseUnit)),
+                            m.med.doseUnit, null, onClick = { onOpenMed(m.med.id) }, onLog = { scope.launch { repo.logDose(m.med.id, 1.0) } }, logLabel = logLabel)
+                    }
+                    if (date == today) LogExtraButton(stringResource(R.string.log_extra)) { pickExtra = true }
                 }
             }
         }
     }
-    val addLabel = stringResource(R.string.action_add_medicine)
-    if (medCount != 0) ExtendedFloatingActionButton(
-        onClick = onAddMedicine, containerColor = AppTheme.colors.accent, contentColor = AppTheme.colors.onAccent,
-        shape = RoundedCornerShape(Radius.lg),
-        icon = { Icon(Icons.Rounded.Add, null) }, text = { Text(stringResource(R.string.action_add_medicine), style = AppTheme.type.label) },
-        modifier = Modifier.align(Alignment.BottomEnd).padding(Space[4]).semantics { contentDescription = addLabel },
-    )
     }
 }
 
@@ -309,23 +308,22 @@ private fun ExtraDosePicker(meds: List<com.medreminder.app.data.MedicationFull>,
 }
 
 @Composable
-private fun Header(p: ProfileEntity?, title: String, onSwitch: () -> Unit, onOpenSettings: () -> Unit) {
+private fun Header(p: ProfileEntity?, title: String, dateLine: String, onSwitch: () -> Unit, onOpenSettings: () -> Unit, onAdd: (() -> Unit)?) {
     val app = LocalContext.current.applicationContext as App
     val profiles by app.container.repo.observeProfiles().collectAsStateWithLifecycle(initialValue = emptyList())
-    Row(Modifier.fillMaxWidth().padding(top = Space[4]), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space[2])) {
-        Text(title, style = if (title.length <= 6) AppTheme.type.headlineLg else AppTheme.type.headline, color = AppTheme.colors.text,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
+    TodayHeader(title, dateLine) {
         // Several people or pets: show whose day this is, tap to switch.
         if (p != null && profiles.size > 1) {
             val (bg, _) = avatarColors(AppTheme.colors, profiles.indexOfFirst { it.id == p.id }.coerceAtLeast(0))
-            ProfilePill(selfLabel(p), avatarLabel(p), bg, onClick = onSwitch)
+            ProfilePill(selfLabel(p), avatarLabel(p), bg, onClick = onSwitch, photoId = p.id)
         }
         val scope = rememberCoroutineScope()
         val settings by app.container.settings.flow.collectAsStateWithLifecycle(initialValue = null)
         val on = settings?.soundOn != false
-        AppIconButton(if (on) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+        HeaderButton(if (on) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
             stringResource(if (on) R.string.sound_on else R.string.sound_off), onClick = { scope.launch { app.container.settings.setSoundOn(!on) } })
-        AppIconButton(Icons.Outlined.Settings, stringResource(R.string.settings_title), onOpenSettings)
+        HeaderButton(Icons.Outlined.Settings, stringResource(R.string.settings_title), onOpenSettings)
+        onAdd?.let { HeaderButton(Icons.Rounded.Add, stringResource(R.string.action_add_medicine), it, accent = true) }
     }
 }
 

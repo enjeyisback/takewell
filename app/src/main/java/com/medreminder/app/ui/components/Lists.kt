@@ -25,6 +25,9 @@ import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -44,19 +47,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.medreminder.app.R
 import com.medreminder.app.ui.theme.AppTheme
 import com.medreminder.app.ui.theme.Radius
 import com.medreminder.app.ui.theme.Size
 import com.medreminder.app.ui.theme.Space
 
-/** The sample's card: white, radius xl, hairline border, no shadow. */
+/** White card, large radius, soft teal shadow, no border. */
 @Composable
 fun AppCard(modifier: Modifier = Modifier, padding: Dp = Space[5], content: @Composable ColumnScope.() -> Unit) {
     val c = AppTheme.colors
     Surface(
-        shape = RoundedCornerShape(Radius.xl), color = c.surface, border = BorderStroke(1.dp, c.border),
-        modifier = modifier.fillMaxWidth(),
+        shape = CardShape, color = c.surface,
+        modifier = modifier.fillMaxWidth().softShadow(CardShape, 8.dp),
     ) {
         Column(Modifier.padding(padding), content = content)
     }
@@ -67,12 +71,12 @@ fun AppCard(modifier: Modifier = Modifier, padding: Dp = Space[5], content: @Com
 fun GroupedList(modifier: Modifier = Modifier, rows: List<@Composable () -> Unit>) {
     val c = AppTheme.colors
     Surface(
-        shape = RoundedCornerShape(Radius.xl), color = c.surface, border = BorderStroke(1.dp, c.border),
-        modifier = modifier.fillMaxWidth(),
+        shape = CardShape, color = c.surface,
+        modifier = modifier.fillMaxWidth().softShadow(CardShape, 8.dp),
     ) {
-        Column {
+        Column(Modifier.padding(vertical = Space[1])) {
             rows.forEachIndexed { i, row ->
-                if (i > 0) HorizontalDivider(color = c.border, thickness = 1.dp)
+                if (i > 0) HorizontalDivider(color = c.border.copy(alpha = 0.7f), thickness = 1.dp, modifier = Modifier.padding(horizontal = Space[5]))
                 row()
             }
         }
@@ -90,9 +94,12 @@ fun SectionHeader(
     onAction: () -> Unit = {},
 ) {
     val c = AppTheme.colors
-    Row(modifier.fillMaxWidth().padding(horizontal = Space[1]), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = AppTheme.type.titleLg, color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
-        trailingText?.let { Text(it, style = AppTheme.type.labelSm.copy(fontFeatureSettings = "tnum"), color = c.textMuted) }
+    Row(modifier.fillMaxWidth().padding(start = Space[1], top = Space[2]), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = AppTheme.type.headline.copy(fontWeight = FontWeight.Bold), color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
+        trailingText?.let {
+            Text(it, style = AppTheme.type.label.copy(fontFeatureSettings = "tnum"), color = c.onAccentSoft,
+                modifier = Modifier.background(c.accentSoft, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp))
+        }
         if (actionLabel != null) {
             if (actionIcon) AppIconButton(Icons.Rounded.Add, actionLabel, onAction, style = IconButtonStyle.Tonal)
             else AppButton(actionLabel, onAction, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
@@ -167,9 +174,11 @@ fun LogRow(title: String, subtitle: String, status: ChipStatus, modifier: Modifi
 
 /** Pastel circle with an initial, emoji or (later) a photo. */
 @Composable
-fun Avatar(label: String, bg: Color, modifier: Modifier = Modifier, size: Dp = Size.avatar, fg: Color = AppTheme.colors.accent) {
-    Box(modifier.size(size).background(bg, CircleShape), contentAlignment = Alignment.Center) {
-        Text(label, style = if (size >= 64.dp) AppTheme.type.headlineLg else AppTheme.type.title, color = fg)
+fun Avatar(label: String, bg: Color, modifier: Modifier = Modifier, size: Dp = Size.avatar, fg: Color = AppTheme.colors.accent, photoId: String? = null) {
+    val photo = rememberAvatarPhoto(photoId)
+    Box(modifier.size(size).clip(CircleShape).background(bg, CircleShape), contentAlignment = Alignment.Center) {
+        if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Text(label, style = if (size >= 64.dp) AppTheme.type.headlineLg else AppTheme.type.title, color = fg)
     }
 }
 
@@ -206,7 +215,7 @@ fun PersonRow(
 
 /** Header chip "(avatar) Claire (Me) ⌄" that opens the profile switcher. */
 @Composable
-fun ProfilePill(name: String, avatarLabel: String, avatarBg: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ProfilePill(name: String, avatarLabel: String, avatarBg: Color, onClick: () -> Unit, modifier: Modifier = Modifier, photoId: String? = null) {
     val c = AppTheme.colors
     val desc = stringResource(R.string.profile_switch, name)
     Row(
@@ -220,7 +229,7 @@ fun ProfilePill(name: String, avatarLabel: String, avatarBg: Color, onClick: () 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Avatar(avatarLabel, avatarBg, size = Size.avatarSm)
+        Avatar(avatarLabel, avatarBg, size = Size.avatarSm, photoId = photoId)
         Text(name, style = AppTheme.type.label, color = c.text)
         Icon(Icons.Rounded.ExpandMore, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
     }
@@ -252,10 +261,16 @@ fun ScreenHeader(
     actionIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     actionLabel: String = "",
     onAction: () -> Unit = {},
+    subtitle: String? = null,
 ) {
-    Row(modifier.fillMaxWidth().padding(top = Space[5], bottom = Space[3]), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = AppTheme.type.headlineLg, color = AppTheme.colors.text, modifier = Modifier.weight(1f).semantics { heading() })
-        actionIcon?.let { AppIconButton(it, actionLabel, onAction) }
+    val c = AppTheme.colors
+    Row(modifier.fillMaxWidth().padding(top = Space[5], bottom = Space[2]), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = AppTheme.type.display.copy(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold), color = c.text,
+                modifier = Modifier.semantics { heading() })
+            subtitle?.let { Text(it, style = AppTheme.type.body, color = c.textMuted) }
+        }
+        actionIcon?.let { HeaderButton(it, actionLabel, onAction) }
     }
 }
 
@@ -271,16 +286,17 @@ fun StepHeader(step: Int, of: Int, onBack: () -> Unit, modifier: Modifier = Modi
 
 /** Care tab top: big avatar with a "+" badge, name, "4 active meds · 96% adherence". */
 @Composable
-fun ProfileHeader(name: String, stats: String, avatarLabel: String, avatarBg: Color, onAddPhoto: (() -> Unit)?, modifier: Modifier = Modifier, avatarFg: Color = AppTheme.colors.accent) {
+fun ProfileHeader(name: String, stats: String, avatarLabel: String, avatarBg: Color, onAddPhoto: (() -> Unit)?, modifier: Modifier = Modifier, avatarFg: Color = AppTheme.colors.accent, photoId: String? = null) {
     val c = AppTheme.colors
     val changePhoto = stringResource(R.string.action_change_photo)
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space[2])) {
         Box {
-            Avatar(avatarLabel, avatarBg, size = Size.avatarLg, modifier = Modifier.border(4.dp, c.surface, CircleShape), fg = avatarFg)
-            if (onAddPhoto != null) Box(Modifier.align(Alignment.BottomEnd).size(32.dp).background(c.accent, CircleShape).border(2.dp, c.surface, CircleShape)
+            Avatar(avatarLabel, avatarBg, size = Size.avatarLg, modifier = Modifier.border(4.dp, c.surface, CircleShape)
+                .then(if (onAddPhoto != null) Modifier.clickable(role = Role.Button, onClick = onAddPhoto) else Modifier), fg = avatarFg, photoId = photoId)
+            if (onAddPhoto != null) Box(Modifier.align(Alignment.BottomEnd).size(34.dp).background(c.accent, CircleShape).border(2.dp, c.surface, CircleShape)
                 .clickable(role = Role.Button, onClick = onAddPhoto).semantics { contentDescription = changePhoto },
                 contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Add, null, tint = c.onAccent, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.PhotoCamera, null, tint = c.onAccent, modifier = Modifier.size(18.dp))
             }
         }
         Text(name, style = AppTheme.type.headline, color = c.text)

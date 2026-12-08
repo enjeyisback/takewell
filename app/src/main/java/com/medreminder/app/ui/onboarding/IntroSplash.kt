@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -53,7 +52,7 @@ private val BlobBlue = Color(0xFFDDEEFD)
 private val BlobBlueDeep = Color(0xFFC6E2FB)
 
 /**
- * Cold-start intro, about 2 s: blobs drift in, the logo pops and rings, the name slides up, the tagline
+ * Cold-start intro, about 2 s: blobs drift in, the Takewell name logo pops and slides up, the tagline
  * fades in, then everything fades into the app. Tap to skip. Skipped when the phone has animations turned off.
  * Drawn on white in both themes because the brand art is made for white.
  */
@@ -69,7 +68,6 @@ fun IntroSplash(onFinished: () -> Unit) {
     val blobs = remember { Animatable(0f) }
     val logoScale = remember { Animatable(0.55f) }
     val logoAlpha = remember { Animatable(0f) }
-    val ring = remember { Animatable(0f) }
     val word = remember { Animatable(0f) }
     val tagline = remember { Animatable(0f) }
     val exit = remember { Animatable(1f) }
@@ -78,16 +76,8 @@ fun IntroSplash(onFinished: () -> Unit) {
         launch { blobs.animateTo(1f, tween(900, easing = LinearOutSlowInEasing)) }
         launch { logoAlpha.animateTo(1f, tween(250)) }
         launch { logoScale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessLow)) }
-        launch {
-            delay(550)
-            // Two short swings, like the bell in the logo ringing.
-            ring.animateTo(0f, keyframes {
-                durationMillis = 600
-                5f at 80; -5f at 200; 3.5f at 320; -2f at 440; 0f at 600
-            })
-        }
-        launch { delay(320); word.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
-        launch { delay(650); tagline.animateTo(1f, tween(400)) }
+        launch { word.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
+        launch { delay(450); tagline.animateTo(1f, tween(400)) }
         delay(1700)
         exit.animateTo(0f, tween(280))
         done()
@@ -123,18 +113,10 @@ fun IntroSplash(onFinished: () -> Unit) {
         ) {
             Spacer(Modifier.weight(0.9f))
             Image(
-                painterResource(R.drawable.splash_symbol), contentDescription = null,
-                modifier = Modifier.fillMaxWidth(0.62f).graphicsLayer {
-                    scaleX = logoScale.value; scaleY = logoScale.value; alpha = logoAlpha.value
-                    rotationZ = ring.value
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.9f)
-                },
-            )
-            Spacer(Modifier.height(20.dp))
-            Image(
                 painterResource(R.drawable.splash_wordmark), contentDescription = null,
-                modifier = Modifier.fillMaxWidth(0.74f).graphicsLayer {
-                    alpha = word.value; translationY = with(density) { (1 - word.value) * 24.dp.toPx() }
+                modifier = Modifier.fillMaxWidth(0.78f).graphicsLayer {
+                    scaleX = logoScale.value; scaleY = logoScale.value
+                    alpha = logoAlpha.value * word.value; translationY = with(density) { (1 - word.value) * 24.dp.toPx() }
                 },
             )
             Spacer(Modifier.height(14.dp))

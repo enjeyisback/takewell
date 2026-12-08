@@ -182,9 +182,12 @@ class DoseRepository(
     }
 
     /** Doses a future day will have, computed but not stored (rows exist only [WINDOW_DAYS] ahead). Read-only. */
-    suspend fun previewDay(profileId: String, date: LocalDate): List<Pair<MedicationEntity, Occurrence>> {
+    suspend fun previewDay(profileId: String, date: LocalDate): List<Pair<MedicationEntity, Occurrence>> = previewRange(profileId, date, date)
+
+    /** Like [previewDay] for every day from [first] to [last], inclusive. */
+    suspend fun previewRange(profileId: String, first: LocalDate, last: LocalDate): List<Pair<MedicationEntity, Occurrence>> {
         val z = zone()
-        val from = date.atStartOfDay(z).toInstant(); val to = date.plusDays(1).atStartOfDay(z).toInstant()
+        val from = first.atStartOfDay(z).toInstant(); val to = last.plusDays(1).atStartOfDay(z).toInstant()
         return meds.active().filter { it.profileId == profileId && it.status == "active" }.flatMap { med ->
             val (spec, times) = specFor(med) ?: return@flatMap emptyList()
             ScheduleEngine.occurrences(spec, times, from, to, z).map { med to it }
@@ -245,6 +248,43 @@ class DoseRepository(
         doses.insert(DoseEntity(id(), medId, med.profileId, kind = kind, scheduledAt = null, localDate = localDate(t).toString(),
             amount = amount, status = DoseStatus.TAKEN, fireAt = null, actionAt = t, actionSource = "today", createdAt = t, updatedAt = t))
         useStock(medId, amount)
+    }
+
+    /**
+     * Fix a mistake on a recorded scheduled dose: taken, skipped, or back to not answered
+     * ([DoseStatus.UPCOMING], only while its time is still ahead). Stock follows the change.
+     */
+    suspend fun correct(id: String, status: String) = write {
+        val d = doses.get(id) ?: return@write
+        if (d.status == status || d.status in DoseStatus.OPEN) return@write
+        val t = now()
+        val changed = if (status == DoseStatus.UPCOMING) {
+            val at = d.scheduledAt ?: return@write
+            if (at <= t) return@write
+            doses.reopen(id, at, t)
+        } else {
+            // Taken after the fact: record it at its planned time when that has passed.
+            val at = if (status == DoseStatus.TAKEN) minOf(t, d.scheduledAt ?: t) else t
+            doses.amend(id, status, at, t)
+        }
+        if (changed != 1) return@write
+        val wasTaken = d.status == DoseStatus.TAKEN; val isTaken = status == DoseStatus.TAKEN
+        if (wasTaken && !isTaken) returnStock(d.medicationId, d.amount)
+        if (!wasTaken && isTaken) useStock(d.medicationId, d.amount)
+    }
+
+    /** Delete an as-needed or extra dose logged by mistake; its stock goes back. */
+    suspend fun deleteExtra(id: String) = write {
+        val d = doses.get(id) ?: return@write
+        if (doses.deleteUnscheduled(id) == 1 && d.status == DoseStatus.TAKEN) returnStock(d.medicationId, d.amount)
+    }
+
+    private suspend fun returnStock(medId: String, amount: Double) {
+        val med = meds.get(medId) ?: return
+        if (!med.stockEnabled || med.stockQty == null) return
+        val left = med.stockQty + amount
+        val low = med.stockLowAt != null && left <= med.stockLowAt
+        meds.updateMed(med.copy(stockQty = left, stockAlertedAt = if (low) med.stockAlertedAt else null, updatedAt = now()))
     }
 
     private suspend fun useStock(medId: String, amount: Double) {

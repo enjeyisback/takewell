@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -152,8 +153,8 @@ fun VitalTile(label: String, value: String, modifier: Modifier = Modifier, onCli
 }
 
 /** Per-day adherence level. Shape differs too: filled, tinted, grey, outlined. */
-/** Empty = no doses that day; None = doses due, none taken. */
-enum class DayLevel { Full, High, Partial, None, Empty, Future }
+/** Empty = no doses that day; None = doses due, none taken; Planned = a future day with doses scheduled. */
+enum class DayLevel { Full, High, Partial, None, Empty, Future, Planned }
 
 data class CalendarDay(val day: Int, val level: DayLevel, val a11y: String)
 
@@ -201,7 +202,7 @@ fun MonthCalendar(
                 repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = Space[2]), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = Space[3]), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             LegendDot(DayLevel.Full, "100%"); Spacer(Modifier.width(Space[3]))
             LegendDot(DayLevel.High, "~99%"); Spacer(Modifier.width(Space[3]))
             LegendDot(DayLevel.Partial, "~50%"); Spacer(Modifier.width(Space[3]))
@@ -215,24 +216,30 @@ fun MonthCalendar(
     }
 }
 
+/** Fill and text colour for a calendar day. */
+private fun DayLevel.colors(c: com.medreminder.app.ui.theme.AppColors): Pair<Color, Color> = when (this) {
+    DayLevel.Full -> c.accent to c.onAccent
+    DayLevel.High -> c.accentTrack to c.text
+    DayLevel.Partial -> c.warningSoft to c.onWarningSoft
+    DayLevel.None -> c.dangerSoft to c.onDangerSoft
+    DayLevel.Planned -> c.surfaceSunken2 to c.text
+    DayLevel.Empty -> Color.Transparent to c.text
+    DayLevel.Future -> Color.Transparent to c.textMuted
+}
+
 @Composable
 private fun DayDot(d: CalendarDay, isToday: Boolean, isSelected: Boolean, onClick: () -> Unit) {
     val c = AppTheme.colors
-    val (bg, fg) = when (d.level) {
-        DayLevel.Full -> c.accent to c.onAccent
-        DayLevel.High -> c.accentTrack to c.text
-        DayLevel.Partial -> c.surfaceSunken2 to c.text
-        DayLevel.None, DayLevel.Empty -> Color.Transparent to c.text
-        DayLevel.Future -> Color.Transparent to c.textMuted
-    }
+    val (bg, fg) = d.level.colors(c)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
     Box(
-        Modifier.size(40.dp)
-            .background(bg, CircleShape)
+        Modifier.padding(3.dp).fillMaxSize()
+            .then(if (isSelected) Modifier.softShadow(shape, 6.dp) else Modifier)
+            .background(bg, shape)
             .then(
                 when {
-                    isSelected -> Modifier.border(2.dp, c.text, CircleShape)
-                    isToday -> Modifier.border(2.dp, c.accent, CircleShape)
-                    d.level == DayLevel.None -> Modifier.border(1.dp, c.borderInput, CircleShape)
+                    isSelected -> Modifier.border(2.dp, c.text, shape)
+                    isToday -> Modifier.border(2.dp, c.accent, shape)
                     else -> Modifier
                 },
             )
@@ -240,24 +247,16 @@ private fun DayDot(d: CalendarDay, isToday: Boolean, isSelected: Boolean, onClic
             .semantics(mergeDescendants = true) { contentDescription = d.a11y },
         contentAlignment = Alignment.Center,
     ) {
-        Text(d.day.toString(), style = AppTheme.type.title.copy(fontFeatureSettings = "tnum"), color = if (isToday && d.level != DayLevel.Full) c.accent else fg)
+        Text(d.day.toString(), style = AppTheme.type.title.copy(fontFeatureSettings = "tnum", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+            color = if (isToday && bg == Color.Transparent) c.accent else fg)
+        if (d.level == DayLevel.Planned) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(4.dp).background(c.accent, CircleShape))
     }
 }
 
 @Composable
 private fun LegendDot(level: DayLevel, label: String) {
     val c = AppTheme.colors
-    Box(
-        Modifier.size(8.dp).then(
-            when (level) {
-                DayLevel.Full -> Modifier.background(c.accent, CircleShape)
-                DayLevel.High -> Modifier.background(c.accentTrack, CircleShape)
-                DayLevel.Partial -> Modifier.background(c.surfaceSunken2, CircleShape)
-                else -> Modifier.border(1.dp, c.borderInput, CircleShape)
-            },
-        ),
-    )
-    Spacer(Modifier.width(4.dp))
+    Box(Modifier.size(12.dp).background(level.colors(c).first, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)))
+    Spacer(Modifier.width(5.dp))
     Text(label, style = AppTheme.type.labelSm, color = c.textMuted)
 }
-

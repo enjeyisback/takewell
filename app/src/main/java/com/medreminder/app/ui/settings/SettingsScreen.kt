@@ -297,7 +297,7 @@ fun SettingsScreen(onBack: () -> Unit, checkUpdatesOnOpen: Boolean = false) {
         title = { Text(stringResource(R.string.delete_all_confirm_title)) },
         text = { Text(stringResource(R.string.delete_all_confirm_body)) },
         confirmButton = { TextButton({
-            scope.launch { app.container.repo.deleteAll(); store.clear(); app.container.repo.ensureSelf(); confirmWipe = false; onBack() }
+            scope.launch { app.container.repo.deleteAll(); store.clear(); com.medreminder.app.ui.components.AvatarPhotos.clearAll(context); app.container.repo.ensureSelf(); confirmWipe = false; onBack() }
         }) { Text(stringResource(R.string.delete_all), color = c.danger) } },
         dismissButton = { TextButton({ confirmWipe = false }) { Text(stringResource(R.string.cancel)) } },
     )

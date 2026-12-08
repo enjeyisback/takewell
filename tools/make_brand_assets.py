@@ -2,7 +2,8 @@
 
     python -I tools/make_brand_assets.py
 
-Inputs: design/brand/logo-clean.png (1254x1254 logo, leaf tips under the swoosh removed)
+Inputs: design/brand/logo-clean.png (1254x1254 logo, leaf tips under the swoosh removed) for the symbol,
+design/brand/logo-source.webp (same logo, leaves whole) for the wordmark.
 Crop boxes are in those images' pixels; change them if the artwork changes.
 """
 import os
@@ -10,7 +11,19 @@ from PIL import Image, ImageDraw
 
 R = 'app/src/main/res'
 SYMBOL_BOX = (180, 135, 1115, 868)      # calendar + pill + bell + swoosh, no wordmark
-WORDMARK_BOX = (120, 868, 1130, 1118)   # "TakeWell" with its leaves
+WORDMARK_BOX = (120, 830, 1130, 1118)   # "TakeWell" with its whole leaves (a bit of swoosh is cleaned off)
+LETTERS_TOP = 905                       # rows above this keep only the leaves
+
+
+def keep_only_leaves_above(im, top):
+    """Above the letters, whiten everything that is not leaf green (the swoosh is teal, the leaves yellow-green)."""
+    im = im.copy(); px = im.load(); w, _ = im.size
+    for y in range(top):
+        for x in range(w):
+            r, g, b = px[x, y][:3]
+            leaf = g > 120 and g > r + 30 and r > b + 15
+            if not leaf: px[x, y] = (255, 255, 255)
+    return im
 
 
 def white_to_alpha(im):
@@ -52,7 +65,8 @@ def width(im, w):
 def main():
     logo = Image.open('design/brand/logo-clean.png').convert('RGB')
     symbol = trim(white_to_alpha(logo.crop(SYMBOL_BOX)))
-    word = trim(white_to_alpha(logo.crop(WORDMARK_BOX)))
+    src = Image.open('design/brand/logo-source.webp').convert('RGB')
+    word = trim(white_to_alpha(keep_only_leaves_above(src.crop(WORDMARK_BOX), LETTERS_TOP - WORDMARK_BOX[1])))
     for d, k in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}.items():
         os.makedirs(f'{R}/mipmap-{d}', exist_ok=True)
         fg = fit(symbol, round(108 * k), 0.60)                       # inside the 66dp safe zone

@@ -48,6 +48,16 @@
     <string name="action_prev_month">Previous month</string>
     <string name="action_next_month">Next month</string>
     <string name="action_change_photo">Change photo</string>
+    <string name="photo_title">Profile photo</string>
+    <string name="edit_dose_q">Change this dose?</string>
+    <string name="edit_mark_taken">Mark as taken</string>
+    <string name="edit_mark_skipped">Mark as skipped</string>
+    <string name="edit_mark_open">Mark as not taken yet</string>
+    <string name="extra_delete">Delete this dose</string>
+    <string name="extra_delete_q">Delete this dose? It will be removed from your history and any stock goes back.</string>
+    <string name="photo_choose">Choose from gallery</string>
+    <string name="photo_remove">Remove photo</string>
+    <string name="photo_failed">That photo could not be used. Try another one.</string>
     <string name="action_invite">Invite</string>
     <string name="profile_switch">Showing %1$s. Switch profile</string>
     <string name="step_of">Step %1$d of %2$d</string>
@@ -309,6 +319,14 @@
     <string name="restore_done">Backup restored. Your reminders are set again.</string>
     <!-- Today (week strip, time groups) -->
     <string name="today_title">Today</string>
+    <string name="progress_today_title">Today’s progress</string>
+    <string name="progress_day_title">Day’s progress</string>
+    <string name="stat_active">Active meds</string>
+    <string name="stat_30d">Last 30 days</string>
+    <string name="stat_streak">Day streak</string>
+    <string name="stat_missed">Missed</string>
+    <string name="stat_perfect">Perfect days</string>
+    <string name="progress_completed">%1$d of %2$d doses completed</string>
     <string name="log_extra">Log extra dose</string>
     <string name="log_extra_title">Which medicine did you take?</string>
     <string name="dose_sheet_q">Did you take it?</string>

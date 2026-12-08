@@ -159,6 +159,20 @@ interface DoseDao {
 
     @Query("DELETE FROM dose WHERE medication_id = :medId AND status IN ('upcoming','snoozed') AND scheduled_at > :after")
     suspend fun deleteFutureUpcoming(medId: String, after: Long)
+
+    /** Correction: a recorded dose (taken / skipped / missed) changed to another recorded answer. */
+    @Query("""UPDATE dose SET status = :status, action_at = :at, action_source = 'edit', fire_at = NULL, updated_at = :now
+              WHERE id = :id AND status IN ('taken','skipped','missed')""")
+    suspend fun amend(id: String, status: String, at: Long, now: Long): Int
+
+    /** Correction: a recorded dose goes back to not answered, with its alarm at [fireAt]. */
+    @Query("""UPDATE dose SET status = 'upcoming', action_at = NULL, action_source = NULL, snooze_count = 0, fire_at = :fireAt, updated_at = :now
+              WHERE id = :id AND status IN ('taken','skipped','missed')""")
+    suspend fun reopen(id: String, fireAt: Long?, now: Long): Int
+
+    /** Only as-needed / extra doses (no slot) can be deleted; scheduled ones are corrected instead. */
+    @Query("DELETE FROM dose WHERE id = :id AND scheduled_at IS NULL")
+    suspend fun deleteUnscheduled(id: String): Int
 }
 
 @Dao

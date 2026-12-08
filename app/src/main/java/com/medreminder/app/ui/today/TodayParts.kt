@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.medreminder.app.R
 import com.medreminder.app.ui.components.AppIconButton
+import com.medreminder.app.ui.components.softShadow
 import com.medreminder.app.ui.components.IconButtonStyle
 import com.medreminder.app.ui.theme.AppTheme
 import com.medreminder.app.ui.theme.Radius
@@ -74,8 +75,9 @@ fun WeekStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Un
     val first: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
     val start = selected.with(TemporalAdjusters.previousOrSame(first))
     var drag by remember { mutableFloatStateOf(0f) }
+    val shape = RoundedCornerShape(26.dp)
     Row(
-        modifier.fillMaxWidth().pointerInput(selected) {
+        modifier.fillMaxWidth().softShadow(shape, 8.dp).background(c.surface, shape).padding(horizontal = 2.dp, vertical = Space[3]).pointerInput(selected) {
             detectHorizontalDragGestures(
                 onDragStart = { drag = 0f },
                 onDragEnd = { if (drag > 120f) onSelect(selected.minusWeeks(1)) else if (drag < -120f) onSelect(selected.plusWeeks(1)) },
@@ -84,28 +86,26 @@ fun WeekStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Un
         verticalAlignment = Alignment.CenterVertically,
     ) {
         WeekArrow(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.week_prev)) { onSelect(selected.minusWeeks(1)) }
-        Row(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             for (i in 0L until 7L) {
                 val d = start.plusDays(i)
                 val isSel = d == selected
                 val isToday = d == today
+                val tile = RoundedCornerShape(16.dp)
                 Column(
                     Modifier.weight(1f)
-                        .background(if (isSel) c.surfaceSunken2 else Color.Transparent, RoundedCornerShape(Radius.lg))
+                        .then(if (isSel) Modifier.softShadow(tile, 6.dp) else Modifier)
+                        .background(if (isSel) c.accent else c.surfaceSunken, tile)
                         .selectable(isSel, role = Role.Tab, onClick = { onSelect(d) })
-                        .padding(vertical = Space[2]),
+                        .padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Space[1]),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Box(
-                        Modifier.size(28.dp).background(if (isToday) c.inverse else Color.Transparent, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = AppTheme.type.labelSm,
-                            color = if (isToday) c.onInverse else c.textMuted)
-                    }
-                    Text(d.dayOfMonth.toString(), style = AppTheme.type.title.copy(fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal),
-                        color = if (d.isAfter(today) && !isSel) c.textMuted else c.text)
+                    Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = AppTheme.type.labelSm,
+                        color = if (isSel) c.onAccent else c.textMuted)
+                    Text(d.dayOfMonth.toString(), style = AppTheme.type.titleLg.copy(fontWeight = FontWeight.Bold),
+                        color = if (isSel) c.onAccent else if (d.isAfter(today)) c.textMuted else c.text)
+                    Box(Modifier.size(5.dp).background(if (isToday) (if (isSel) c.onAccent else c.accent) else Color.Transparent, CircleShape))
                 }
             }
         }

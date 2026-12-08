@@ -77,6 +77,30 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
     val history by remember(p.id) { repo.observeRange(p.id, today.minusDays(89), today) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var adding by remember { mutableStateOf(false) }
     var inviting by remember { mutableStateOf(false) }
+    var photoMenu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val photoFailed = stringResource(R.string.photo_failed)
+    val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            if (!com.medreminder.app.ui.components.AvatarPhotos.save(context, p.id, uri))
+                android.widget.Toast.makeText(context, photoFailed, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    val choose = { pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    if (photoMenu) {
+        AlertDialog(
+            onDismissRequest = { photoMenu = false },
+            title = { Text(stringResource(R.string.photo_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Space[2])) {
+                    OptionRow(stringResource(R.string.photo_choose), false, { photoMenu = false; choose() })
+                    OptionRow(stringResource(R.string.photo_remove), false, { photoMenu = false; scope.launch { com.medreminder.app.ui.components.AvatarPhotos.remove(context, p.id) } })
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton({ photoMenu = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 
     val activeCount = meds.count { it.med.status == "active" }
     val byDay = Adherence.byDay(history.map { DoseFact(LocalDate.parse(it.dose.localDate), it.dose.status, it.dose.kind == "scheduled", it.dose.scheduledAt) }, System.currentTimeMillis())
@@ -85,20 +109,25 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
     val index = profiles.indexOfFirst { it.id == p.id }.coerceAtLeast(0)
     val (bg, fg) = avatarColors(c, index)
 
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    com.medreminder.app.ui.components.ScreenBackdrop()
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         ScreenHeader(stringResource(R.string.tab_me), actionIcon = Icons.Outlined.Settings, actionLabel = stringResource(R.string.settings_title), onAction = onOpenSettings)
-        ProfileHeader(
-            selfLabel(p),
-            listOfNotNull(pluralStringResource(R.plurals.n_active_meds, activeCount, activeCount), pct?.let { stringResource(R.string.pct_30_days, (it * 100).toInt()) },
-                streak.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.streak_days, it, it) }).joinToString(" · "),
-            avatarLabel(p), bg, onAddPhoto = null, avatarFg = fg,
-        )
+        com.medreminder.app.ui.components.AppCard {
+            ProfileHeader(selfLabel(p), pluralStringResource(R.plurals.n_active_meds, activeCount, activeCount), avatarLabel(p), bg,
+                onAddPhoto = { if (com.medreminder.app.ui.components.AvatarPhotos.has(context, p.id)) photoMenu = true else choose() }, avatarFg = fg, photoId = p.id)
+        }
+        com.medreminder.app.ui.components.StatTiles(listOf(
+            com.medreminder.app.ui.components.Stat(activeCount.toString(), stringResource(R.string.stat_active), c.accent),
+            com.medreminder.app.ui.components.Stat(pct?.let { "${(it * 100).toInt()}%" } ?: "—", stringResource(R.string.stat_30d), c.success),
+            com.medreminder.app.ui.components.Stat(streak.toString(), stringResource(R.string.stat_streak), c.warning),
+        ))
         GroupedList(rows = listOf({
             PersonRow(stringResource(R.string.medicines_title), stringResource(R.string.medicines_row_sub, meds.size),
-                avatar = { IconBadge(Icons.Outlined.Medication, c.accent, c.avatarBlue) }, onClick = onOpenMeds)
+                avatar = { com.medreminder.app.ui.components.IconTile(Icons.Outlined.Medication, c.accent, c.accentSoft) }, onClick = onOpenMeds)
         }))
 
         SectionHeader(stringResource(R.string.family_pets), actionLabel = stringResource(R.string.add_person), actionIcon = true, onAction = { adding = true })
@@ -112,7 +141,7 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
                 PersonRow(
                     selfLabel(o),
                     stringResource(if (o.kind == "pet") R.string.kind_pet_switch else R.string.kind_person_switch),
-                    avatar = { Avatar(avatarLabel(o), obg, fg = ofg) },
+                    avatar = { Avatar(avatarLabel(o), obg, fg = ofg, photoId = o.id) },
                     onClick = { scope.launch { app.container.settings.setActiveProfile(o.id); onSwitched() } },
                 )
             } })
@@ -120,6 +149,7 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
 
         SectionHeader(stringResource(R.string.caregivers), actionLabel = stringResource(R.string.action_invite), onAction = { inviting = true })
         Text(stringResource(R.string.caregivers_empty), style = AppTheme.type.bodySm, color = c.textMuted, modifier = Modifier.padding(horizontal = Space[1]))
+    }
     }
 
     if (adding) AddProfileDialog(onDismiss = { adding = false }, onAdd = { name, kind ->

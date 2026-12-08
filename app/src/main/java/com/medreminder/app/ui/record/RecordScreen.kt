@@ -49,6 +49,8 @@ import com.medreminder.app.ui.components.MonthCalendar
 import com.medreminder.app.ui.components.ScreenHeader
 import com.medreminder.app.ui.components.SectionHeader
 import com.medreminder.app.ui.theme.Space
+import com.medreminder.app.ui.components.softShadow
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.flowOf
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -73,14 +75,27 @@ fun RecordScreen() {
         profile?.let { repo.observeRange(it.id, ym.atDay(1), ym.atEndOfMonth()) } ?: flowOf(null)
     }.collectAsStateWithLifecycle(initialValue = null)
 
+    // Rows are stored only a couple of days ahead; later days of a course are computed, like Today does.
+    val storedUntil = today.plusDays(com.medreminder.app.data.DoseRepository.WINDOW_DAYS)
+    val meds by remember(profile?.id) { profile?.let { repo.observeMeds(it.id) } ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    var plan by remember(profile?.id, month) { mutableStateOf(emptyList<Pair<com.medreminder.app.data.MedicationEntity, com.medreminder.app.domain.Occurrence>>()) }
+    androidx.compose.runtime.LaunchedEffect(profile?.id, month, meds) {
+        val p = profile ?: return@LaunchedEffect
+        val first = maxOf(ym.atDay(1), storedUntil.plusDays(1)); val last = ym.atEndOfMonth()
+        plan = if (first.isAfter(last)) emptyList() else repo.previewRange(p.id, first, last)
+    }
+
     val now = System.currentTimeMillis()
     val list = doses.orEmpty()
+    val doseDays = remember(list, plan) { list.map { it.dose.localDate }.toSet() + plan.map { it.second.localDate.toString() } }
     val stats = remember(list) {
         Adherence.byDay(list.map { DoseFact(LocalDate.parse(it.dose.localDate), it.dose.status, it.dose.kind == "scheduled", it.dose.scheduledAt) }, now)
     }
     val overall = Adherence.overall(stats.values)
     val locale = Locale.getDefault()
     var sharing by remember { mutableStateOf(false) }
+    var editFor by remember { mutableStateOf<DoseWithMed?>(null) }
+    editFor?.let { d -> com.medreminder.app.ui.today.EditDoseDialog(d, onOpenMed = null, onDismiss = { editFor = null }) }
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     if (sharing) {
@@ -109,12 +124,24 @@ fun RecordScreen() {
         )
     }
 
+    Box(Modifier.fillMaxSize()) {
+    com.medreminder.app.ui.components.ScreenBackdrop()
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         ScreenHeader(stringResource(R.string.tab_record), actionIcon = Icons.Outlined.IosShare, actionLabel = stringResource(R.string.share_report), onAction = { sharing = true })
         StreakCard(profile?.id, today)
+        run {
+            val past = list.filter { it.dose.kind == "scheduled" && !LocalDate.parse(it.dose.localDate).isAfter(today) }
+            com.medreminder.app.ui.components.StatTiles(listOf(
+                com.medreminder.app.ui.components.Stat(past.count { it.dose.status == DoseStatus.TAKEN }.toString(), stringResource(R.string.status_taken), AppTheme.colors.success),
+                com.medreminder.app.ui.components.Stat(past.count { it.dose.status == DoseStatus.SKIPPED || it.dose.status == DoseStatus.MISSED }.toString(),
+                    stringResource(R.string.stat_missed), AppTheme.colors.danger),
+                com.medreminder.app.ui.components.Stat(stats.count { (d, s) -> !d.isAfter(today) && s.due > 0 && s.taken == s.due }.toString(),
+                    stringResource(R.string.stat_perfect), AppTheme.colors.accent),
+            ))
+        }
         MonthCalendar(
             month = ym.month.getDisplayName(TextStyle.FULL_STANDALONE, locale) + if (ym.year != today.year) " ${ym.year}" else "",
             summary = overall?.let { stringResource(R.string.month_adherence, (it * 100).toInt()) } ?: stringResource(R.string.month_no_doses),
@@ -124,7 +151,7 @@ fun RecordScreen() {
                 val date = ym.atDay(day)
                 val st = stats[date]
                 val level = when {
-                    date.isAfter(today) -> DayLevel.Future
+                    date.isAfter(today) -> if (date.toString() in doseDays) DayLevel.Planned else DayLevel.Future
                     st?.ratio == null -> DayLevel.Empty
                     st.ratio == 1f -> DayLevel.Full
                     st.ratio!! >= 0.75f -> DayLevel.High
@@ -137,7 +164,7 @@ fun RecordScreen() {
             today = if (ym == YearMonth.from(today)) today.dayOfMonth else -1,
             selected = selected,
             onPrev = { month = ym.minusMonths(1).toString() },
-            onNext = { if (ym.isBefore(YearMonth.from(today))) month = ym.plusMonths(1).toString() },
+            onNext = { if (ym.isBefore(YearMonth.from(today).plusMonths(12))) month = ym.plusMonths(1).toString() },
             onDay = { selected = it },
             onDetails = null,
         )
@@ -147,13 +174,28 @@ fun RecordScreen() {
         val st = stats[day]
         SectionHeader(
             day.format(DateTimeFormatter.ofPattern("EEE, d MMM", locale)),
-            trailingText = st?.let { stringResource(R.string.today_progress, it.taken, it.due) },
+            trailingText = st?.takeIf { !day.isAfter(today) }?.let { stringResource(R.string.today_progress, it.taken, it.due) },
         )
-        if (dayDoses.isEmpty()) {
+        val dayPlan = if (day.isAfter(storedUntil)) plan.filter { it.second.localDate == day } else emptyList()
+        if (dayPlan.isNotEmpty()) {
+            Text(stringResource(R.string.preview_note), style = AppTheme.type.bodySm, color = AppTheme.colors.textMuted)
+            Column {
+                dayPlan.forEachIndexed { i, (m, o) ->
+                    com.medreminder.app.ui.today.TimelineDose(Format.time(o.at.toEpochMilli()), Format.medTitle(m.name, m.strength, m.strengthUnit),
+                        Format.amount(o.amount, m.doseUnit), com.medreminder.app.ui.today.DoseLook.Planned, m.doseUnit,
+                        isFirst = i == 0, isLast = i == dayPlan.lastIndex, onClick = null, onMore = null)
+                }
+            }
+        } else if (dayDoses.isEmpty()) {
             EmptyState(Icons.Outlined.EventBusy, stringResource(R.string.no_doses_day_title), stringResource(R.string.no_doses_day_body))
         } else {
-            GroupedList(rows = dayDoses.map { d -> { DoseLogRow(d, now) } })
+            val ordered = dayDoses.sortedBy { it.dose.scheduledAt ?: it.dose.actionAt ?: 0L }
+            Column {
+                ordered.forEachIndexed { i, d -> DoseTimelineRow(d, now, isFirst = i == 0, isLast = i == ordered.lastIndex,
+                    onEdit = if (com.medreminder.app.ui.today.isEditable(d)) ({ editFor = d }) else null) }
+            }
         }
+    }
     }
 }
 
@@ -179,6 +221,27 @@ fun DoseLogRow(d: DoseWithMed, now: Long, showMed: Boolean = true) {
     LogRow(title, subtitle, status)
 }
 
+/** A logged dose on the Progress timeline, same card as Today. */
+@Composable
+private fun DoseTimelineRow(d: DoseWithMed, now: Long, isFirst: Boolean, isLast: Boolean, onEdit: (() -> Unit)?) {
+    val planned = d.dose.scheduledAt?.let(Format::time)
+    val amount = Format.amount(d.dose.amount, d.doseUnit)
+    val (look, detail) = when (d.dose.status) {
+        DoseStatus.TAKEN -> {
+            val at = d.dose.actionAt ?: now
+            val late = d.dose.scheduledAt?.let { (at - it) / 60_000 }?.takeIf { it >= LATE_MINUTES }
+            com.medreminder.app.ui.today.DoseLook.Taken to listOfNotNull(stringResource(R.string.taken_at, Format.time(at)),
+                late?.let { stringResource(R.string.late_by, Format.duration(it)) }).joinToString(" · ")
+        }
+        DoseStatus.SKIPPED -> com.medreminder.app.ui.today.DoseLook.Skipped to amount
+        DoseStatus.MISSED -> com.medreminder.app.ui.today.DoseLook.Missed to amount
+        DoseStatus.SNOOZED -> com.medreminder.app.ui.today.DoseLook.Snoozed to amount
+        else -> (if ((d.dose.scheduledAt ?: Long.MAX_VALUE) <= now) com.medreminder.app.ui.today.DoseLook.Due else com.medreminder.app.ui.today.DoseLook.Open) to amount
+    }
+    com.medreminder.app.ui.today.TimelineDose(planned ?: Format.time(d.dose.actionAt ?: now), Format.medTitle(d.medName, d.strength, d.strengthUnit),
+        detail, look, d.doseUnit, isFirst, isLast, onClick = onEdit, onMore = onEdit)
+}
+
 /** A dose taken this many minutes after its slot shows as late. */
 private const val LATE_MINUTES = 30
 
@@ -195,9 +258,10 @@ private fun StreakCard(profileId: String?, today: LocalDate) {
     val best = Adherence.best(byDay)
     val month = byDay.filterKeys { !it.isBefore(today.minusDays(29)) }.values
     val c = AppTheme.colors
-    androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(com.medreminder.app.ui.theme.Radius.xl), color = c.accent, contentColor = c.onAccent,
-        modifier = Modifier.fillMaxWidth()) {
-        androidx.compose.foundation.layout.Row(Modifier.padding(Space[5]), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+    val shape = com.medreminder.app.ui.components.CardShape
+    androidx.compose.material3.Surface(shape = shape, color = Color.Transparent, contentColor = c.onAccent,
+        modifier = Modifier.fillMaxWidth().softShadow(shape, 10.dp)) {
+        androidx.compose.foundation.layout.Row(Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.accent, androidx.compose.ui.graphics.lerp(c.accent, Color.Black, if (c.isDark) 0f else 0.22f)))).padding(Space[5]), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space[1])) {
                 Text(stringResource(R.string.streak_title), style = AppTheme.type.title)
                 androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom) {

@@ -93,11 +93,15 @@ fun MedicinesScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
     val profile by app.container.activeProfile.collectAsStateWithLifecycle()
     val meds by remember(profile?.id) { profile?.let { app.container.repo.observeMeds(it.id) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
     val c = AppTheme.colors
+    Box(Modifier.fillMaxSize()) {
+    com.medreminder.app.ui.components.ScreenBackdrop()
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
-        ScreenHeader(stringResource(R.string.medicines_title), actionIcon = Icons.Rounded.Add, actionLabel = stringResource(R.string.action_add_medicine), onAction = onAdd)
+        val active = meds.orEmpty().count { it.med.status != "archived" }
+        ScreenHeader(stringResource(R.string.medicines_title), actionIcon = Icons.Rounded.Add, actionLabel = stringResource(R.string.action_add_medicine), onAction = onAdd,
+            subtitle = meds?.let { stringResource(R.string.medicines_row_sub, active) })
         val list = meds ?: return@Column
         if (list.isEmpty()) {
             EmptyState(Icons.Outlined.Medication, stringResource(R.string.empty_today_title), stringResource(R.string.empty_today_body),
@@ -107,6 +111,11 @@ fun MedicinesScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
             val scheduled = list.filter { it.med.status == "active" && it.schedule?.schedule?.kind != "prn" }
             val prn = list.filter { it.med.status == "active" && it.schedule?.schedule?.kind == "prn" }
             val paused = list.filter { it.med.status == "paused" }
+            com.medreminder.app.ui.components.StatTiles(listOf(
+                com.medreminder.app.ui.components.Stat(scheduled.size.toString(), stringResource(R.string.meds_scheduled), c.accent),
+                com.medreminder.app.ui.components.Stat(prn.size.toString(), stringResource(R.string.meds_as_needed), c.chartWater),
+                com.medreminder.app.ui.components.Stat(list.count { it.isLow() }.toString(), stringResource(R.string.status_low_stock), c.warning),
+            ))
             listOf(R.string.meds_scheduled to scheduled, R.string.meds_as_needed to prn, R.string.meds_paused to paused).forEach { (title, group) ->
                 if (group.isEmpty()) return@forEach
                 SectionHeader(stringResource(title), trailingText = group.size.toString())
@@ -118,6 +127,7 @@ fun MedicinesScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
                     variant = ButtonVariant.Tonal, size = ButtonSize.Sm, icon = if (anyActive) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
             }
         }
+    }
     }
 }
 
@@ -158,7 +168,7 @@ fun MedicationDetailScreen(medId: String, onBack: () -> Unit, onEdit: () -> Unit
 
         AppCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Icons.Rounded.Inventory2, if (m.isLow()) c.onWarningSoft else c.accent, if (m.isLow()) c.warningSoft else c.avatarBlue)
+                com.medreminder.app.ui.components.IconTile(Icons.Rounded.Inventory2, if (m.isLow()) c.onWarningSoft else c.accent, if (m.isLow()) c.warningSoft else c.accentSoft)
                 Spacer(Modifier.padding(start = Space[3]))
                 Column(Modifier.weight(1f)) {
                     if (m.med.stockEnabled && m.med.stockQty != null) {
@@ -213,7 +223,7 @@ private fun MedRow(m: MedicationFull, onOpen: (String) -> Unit) {
     val left = if (m.med.stockEnabled && m.med.stockQty != null) " · " + stringResource(R.string.n_left, Format.amount(m.med.stockQty, m.med.doseUnit)) else ""
     PersonRow(
         Format.medTitle(m.med.name, m.med.strength, m.med.strengthUnit), Format.scheduleSummary(m) + left,
-        avatar = { IconBadge(Icons.Outlined.Medication, c.accent, c.avatarBlue) },
+        avatar = { com.medreminder.app.ui.components.MedTile(m.med.doseUnit) },
         onClick = { onOpen(m.med.id) },
         trailing = when {
             m.med.status == "paused" -> ({ StatusPill(ChipStatus.Paused) })
