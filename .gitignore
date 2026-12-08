@@ -14,3 +14,4 @@ keystore.properties
 # Local planning docs and tooling config
 replica/
 .claude/
+__pycache__/
