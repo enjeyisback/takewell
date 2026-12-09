@@ -125,7 +125,6 @@ fun RecordScreen() {
     }
 
     Box(Modifier.fillMaxSize()) {
-    com.medreminder.app.ui.components.ScreenBackdrop()
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
@@ -259,9 +258,9 @@ private fun StreakCard(profileId: String?, today: LocalDate) {
     val month = byDay.filterKeys { !it.isBefore(today.minusDays(29)) }.values
     val c = AppTheme.colors
     val shape = com.medreminder.app.ui.components.CardShape
-    androidx.compose.material3.Surface(shape = shape, color = Color.Transparent, contentColor = c.onAccent,
+    androidx.compose.material3.Surface(shape = shape, color = Color.Transparent, contentColor = c.onHero,
         modifier = Modifier.fillMaxWidth().softShadow(shape, 10.dp)) {
-        androidx.compose.foundation.layout.Row(Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.accent, androidx.compose.ui.graphics.lerp(c.accent, Color.Black, if (c.isDark) 0f else 0.22f)))).padding(Space[5]), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Row(Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.heroStart, c.heroEnd))).padding(Space[5]), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space[1])) {
                 Text(stringResource(R.string.streak_title), style = AppTheme.type.title)
                 androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom) {

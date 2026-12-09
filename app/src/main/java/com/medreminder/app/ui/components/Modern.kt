@@ -31,9 +31,9 @@ import com.medreminder.app.ui.theme.AppColors
 import com.medreminder.app.ui.theme.AppTheme
 
 /** Card corner used across the app. */
-val CardShape = RoundedCornerShape(26.dp)
+val CardShape = RoundedCornerShape(12.dp)
 
-/** Soft teal-tinted drop shadow used by cards and buttons. */
+/** Soft accent-tinted drop shadow used by cards and buttons. */
 @Composable
 fun Modifier.softShadow(shape: Shape, elevation: Dp = 10.dp): Modifier {
     val c = AppTheme.colors
@@ -41,38 +41,38 @@ fun Modifier.softShadow(shape: Shape, elevation: Dp = 10.dp): Modifier {
     return this.shadow(elevation, shape, clip = false, ambientColor = tint, spotColor = tint)
 }
 
-/** Teal wash behind the top of a tab; put it first in a Box under the screen's Column. */
+/** Periwinkle wash behind the top of a tab; put it first in a Box under the screen's Column. */
 @Composable
 fun ScreenBackdrop(modifier: Modifier = Modifier) {
     val c = AppTheme.colors
-    Box(modifier.fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(lerp(c.bg, c.accentTrack, if (c.isDark) 0.25f else 0.45f), c.bg))))
+    Box(modifier.fillMaxWidth().height(420.dp).background(Brush.verticalGradient(listOf(lerp(c.bg, c.backdrop, if (c.isDark) 0.6f else 0.85f), lerp(c.bg, c.backdrop, 0.35f), c.bg))))
 }
 
 /** Rounded white header button (bell, settings, share, add). */
 @Composable
 fun HeaderButton(icon: ImageVector, label: String, onClick: () -> Unit, accent: Boolean = false) {
     val c = AppTheme.colors
-    val shape = RoundedCornerShape(16.dp)
-    Surface(onClick = onClick, shape = shape, color = if (accent) c.accent else c.surface, contentColor = if (accent) c.onAccent else c.text,
-        modifier = Modifier.size(46.dp).softShadow(shape, 6.dp).semantics { contentDescription = label }) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, null, modifier = Modifier.size(24.dp)) }
+    val shape = androidx.compose.foundation.shape.CircleShape
+    Surface(onClick = onClick, shape = shape, color = if (accent) c.accent else c.surface.copy(alpha = if (c.isDark) 0.7f else 0.75f), contentColor = if (accent) c.onAccent else c.text,
+        modifier = Modifier.size(42.dp).softShadow(shape, 6.dp).semantics { contentDescription = label }) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, null, modifier = Modifier.size(22.dp)) }
     }
 }
 
 /** Medicine glyph and tile colours by dose unit: (icon, tint, tile background). */
 fun unitArt(unit: String?, c: AppColors): Triple<ImageVector, Color, Color> = when (unit) {
-    "ml", "drop" -> Triple(Icons.Outlined.WaterDrop, c.chartWater, lerp(c.surface, c.chartWaterSoft, 0.55f))
-    "capsule" -> Triple(Icons.Outlined.Medication, c.danger, c.avatarPink)
-    "puff" -> Triple(Icons.Outlined.Air, c.warning, c.avatarYellow)
-    "unit" -> Triple(Icons.Outlined.Vaccines, c.accent, c.accentSoft)
-    else -> Triple(Icons.Outlined.Medication, c.success, c.avatarMint)
+    "ml", "drop" -> Triple(MedIcons.forUnit(unit), c.chartWater, lerp(c.surface, c.chartWaterSoft, 0.55f))
+    "capsule" -> Triple(MedIcons.Capsule, c.danger, c.avatarPink)
+    "puff" -> Triple(MedIcons.forUnit(unit), c.warning, c.avatarYellow)
+    "unit" -> Triple(MedIcons.forUnit(unit), c.accent, c.accentSoft)
+    else -> Triple(MedIcons.Tablet, c.success, c.avatarMint)
 }
 
 /** Rounded-square medicine tile. */
 @Composable
 fun MedTile(doseUnit: String?, size: Dp = 44.dp) {
     val (glyph, fg, bg) = unitArt(doseUnit, AppTheme.colors)
-    Box(Modifier.size(size).background(bg, RoundedCornerShape(size * 0.32f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).background(bg, RoundedCornerShape(size * 0.24f)), contentAlignment = Alignment.Center) {
         Icon(glyph, null, tint = fg, modifier = Modifier.size(size * 0.55f))
     }
 }
@@ -80,7 +80,7 @@ fun MedTile(doseUnit: String?, size: Dp = 44.dp) {
 /** Rounded-square icon tile in any colour (menu rows on Me, stock on detail). */
 @Composable
 fun IconTile(icon: ImageVector, fg: Color, bg: Color, size: Dp = 44.dp) {
-    Box(Modifier.size(size).background(bg, RoundedCornerShape(size * 0.32f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).background(bg, RoundedCornerShape(size * 0.24f)), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(size * 0.55f))
     }
 }
@@ -98,7 +98,7 @@ fun StatTiles(stats: List<Stat>, modifier: Modifier = Modifier) {
         ) {
             stats.forEach { s ->
                 androidx.compose.foundation.layout.Column(
-                    Modifier.weight(1f).background(lerp(c.surface, s.color, if (c.isDark) 0.18f else 0.1f), RoundedCornerShape(18.dp))
+                    Modifier.weight(1f).background(lerp(c.surface, s.color, if (c.isDark) 0.18f else 0.1f), RoundedCornerShape(12.dp))
                         .padding(vertical = 12.dp, horizontal = 6.dp)
                         .semantics(mergeDescendants = true) {},
                     horizontalAlignment = Alignment.CenterHorizontally,

@@ -2,7 +2,8 @@
 
     python -I tools/make_brand_assets.py
 
-Inputs: design/brand/logo-clean.png (1254x1254 logo, leaf tips under the swoosh removed) for the symbol,
+Inputs: design/brand/app-icon-set.webp (sheet of six icon ideas; the launcher icon is the bell with a capsule),
+design/brand/logo-clean.png (1254x1254 logo, leaf tips under the swoosh removed) for the symbol,
 design/brand/logo-source.webp (same logo, leaves whole) for the wordmark.
 Crop boxes are in those images' pixels; change them if the artwork changes.
 """
@@ -10,6 +11,7 @@ import os
 from PIL import Image, ImageDraw
 
 R = 'app/src/main/res'
+ICON_BOX = (1032, 538, 1448, 954)       # inside of the bell-and-capsule tile, clear of its rounded corners
 SYMBOL_BOX = (180, 135, 1115, 868)      # calendar + pill + bell + swoosh, no wordmark
 WORDMARK_BOX = (120, 830, 1130, 1118)   # "TakeWell" with its whole leaves (a bit of swoosh is cleaned off)
 LETTERS_TOP = 905                       # rows above this keep only the leaves
@@ -67,15 +69,31 @@ def main():
     symbol = trim(white_to_alpha(logo.crop(SYMBOL_BOX)))
     src = Image.open('design/brand/logo-source.webp').convert('RGB')
     word = trim(white_to_alpha(keep_only_leaves_above(src.crop(WORDMARK_BOX), LETTERS_TOP - WORDMARK_BOX[1])))
+    icon = Image.open('design/brand/app-icon-set.webp').convert('RGBA').crop(ICON_BOX)
     for d, k in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}.items():
         os.makedirs(f'{R}/mipmap-{d}', exist_ok=True)
-        fg = fit(symbol, round(108 * k), 0.60)                       # inside the 66dp safe zone
+        n108 = round(108 * k)
+        # the tile fills (a bit more than) the 72dp the launcher shows; the white background layer is around it
+        fg = Image.new('RGBA', (n108, n108), (0, 0, 0, 0))
+        inner = round(76 * k)
+        fg.alpha_composite(icon.resize((inner, inner), Image.LANCZOS), ((n108 - inner) // 2,) * 2)
         fg.save(f'{R}/mipmap-{d}/ic_launcher_foreground.png')
-        a = fg.getchannel('A')
-        Image.merge('RGBA', (a.point(lambda v: 0),) * 3 + (a,)).save(f'{R}/mipmap-{d}/ic_launcher_monochrome.png')
+        # themed (monochrome) icon: the saturated blue parts (bell, rings, capsule)
+        mono = Image.new('RGBA', (n108, n108), (0, 0, 0, 0)); mp = mono.load(); fp = fg.load()
+        for y in range(n108):
+            for x in range(n108):
+                r, g, b, _ = fp[x, y]
+                a = max(0, min(255, (b - r) * 2 - 120)) if g < 170 else 0  # skip the pale wave
+                if (n108 - inner) // 2 < x < (n108 + inner) // 2 and (n108 - inner) // 2 < y < (n108 + inner) // 2:
+                    mp[x, y] = (0, 0, 0, a)
+        mono.save(f'{R}/mipmap-{d}/ic_launcher_monochrome.png')
         n = round(48 * k)
-        masked(symbol, n, 0.78, 'square').save(f'{R}/mipmap-{d}/ic_launcher.png')
-        masked(symbol, n, 0.70, 'round').save(f'{R}/mipmap-{d}/ic_launcher_round.png')
+        for shape, name in (('square', 'ic_launcher'), ('round', 'ic_launcher_round')):
+            m = Image.new('L', (n, n), 0); dr = ImageDraw.Draw(m)
+            if shape == 'round': dr.ellipse((0, 0, n - 1, n - 1), fill=255)
+            else: dr.rounded_rectangle((0, 0, n - 1, n - 1), radius=round(n * 0.22), fill=255)
+            out = Image.new('RGBA', (n, n), (0, 0, 0, 0)); out.paste(icon.resize((n, n), Image.LANCZOS), (0, 0), m)
+            out.save(f'{R}/mipmap-{d}/{name}.png')
     os.makedirs(f'{R}/mipmap-anydpi-v26', exist_ok=True)
     xml = ('<?xml version="1.0" encoding="utf-8"?>\n'
            '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'

@@ -20,7 +20,6 @@ import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Medication
-import androidx.compose.material.icons.outlined.LocalDrink
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Vaccines
 import androidx.compose.material.icons.outlined.WaterDrop
@@ -324,9 +323,9 @@ private const val STEPS = 3
 
 /** Dose unit index -> how the form is shown to people. Order matches DOSE_UNITS. */
 private val FORMS = listOf(
-    R.string.form_tablet to Icons.Outlined.Circle,
-    R.string.form_capsule to Icons.Outlined.Medication,
-    R.string.form_liquid to Icons.Outlined.LocalDrink,
+    R.string.form_tablet to com.medreminder.app.ui.components.MedIcons.Tablet,
+    R.string.form_capsule to com.medreminder.app.ui.components.MedIcons.Capsule,
+    R.string.form_liquid to com.medreminder.app.ui.components.MedIcons.Liquid,
     R.string.form_drops to Icons.Outlined.WaterDrop,
     R.string.form_inhaler to Icons.Outlined.Air,
     R.string.form_injection to Icons.Outlined.Vaccines,

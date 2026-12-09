@@ -5,6 +5,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -154,14 +155,15 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
     }, onDismiss = { pickExtra = false })
 
     Box(Modifier.fillMaxSize()) {
-    TodayBackdrop()
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
         var switching by remember { mutableStateOf(false) }
-        Header(p, if (date == today) stringResource(R.string.today_title) else Format.dayLabel(day),
-            date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d", java.util.Locale.getDefault())),
+        // `now` ticks every second, so the greeting moves on by itself (morning → afternoon → evening → night).
+        val hour = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).hour
+        Header(p, stringResource(greetingFor(hour)),
+            (when (date) { today.minusDays(1) -> stringResource(R.string.yesterday_cap) + " · "; today.plusDays(1) -> stringResource(R.string.tomorrow_cap) + " · "; else -> "" }) + date.format(java.time.format.DateTimeFormatter.ofPattern(if (kotlin.math.abs(date.toEpochDay() - today.toEpochDay()) == 1L) "EEE, MMM d" else "EEEE, MMM d", java.util.Locale.getDefault())),
             onSwitch = { switching = true }, onOpenSettings = onOpenSettings, onAdd = if (medCount != 0) onAddMedicine else null)
         if (switching) ProfileSwitcher(onDismiss = { switching = false })
         WeekStrip(date, today, onSelect = { day = it.toString() })
@@ -178,7 +180,7 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
         when {
             list == null || medCount == null -> Unit // first frame: data is local and arrives within a frame, no spinner
             medCount == 0 -> EmptyState(
-                Icons.Rounded.Medication, stringResource(R.string.empty_today_title), stringResource(R.string.empty_today_body),
+                com.medreminder.app.ui.components.MedIcons.Capsule, stringResource(R.string.empty_today_title), stringResource(R.string.empty_today_body),
                 actionLabel = stringResource(R.string.action_add_medicine), onAction = onAddMedicine,
             )
             !stored -> {
@@ -186,12 +188,12 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
                 if (plan.isEmpty()) EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.nothing_day_title), stringResource(R.string.nothing_day_body))
                 else {
                     Text(stringResource(R.string.preview_note), style = AppTheme.type.bodySm, color = AppTheme.colors.textMuted)
-                    Column {
-                        plan.forEachIndexed { i, (m, o) ->
-                            TimelineDose(Format.time(o.at.toEpochMilli()), Format.medTitle(m.name, m.strength, m.strengthUnit),
-                                listOfNotNull(Format.amount(o.amount, m.doseUnit), byId[m.id]?.let(::frequency)).joinToString(" · "),
-                                DoseLook.Planned, m.doseUnit, isFirst = i == 0, isLast = i == plan.lastIndex,
-                                onClick = { onOpenMed(m.id) }, onMore = null)
+                    plan.groupBy { daySection(hourOf(o = it.second.at.toEpochMilli())) }.forEach { (section, items) ->
+                        DaySectionHeader(stringResource(section), items.size)
+                        items.forEach { (m, o) ->
+                            DoseCard(Format.time(o.at.toEpochMilli()), Format.medTitle(m.name, m.strength, m.strengthUnit), Format.amount(o.amount, m.doseUnit),
+                                Format.meal(m.mealInstruction), byId[m.id]?.let(::frequency), false, DoseLook.Planned, m.doseUnit,
+                                onClick = { onOpenMed(m.id) }, onPrimary = null, onSnooze = null, onMore = null)
                         }
                     }
                 }
@@ -220,18 +222,29 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
                         taken, skipped, scheduled.size - taken - skipped, scheduled.size)
                 }
                 val ordered = scheduled.sortedBy { it.dose.scheduledAt }
-                Column {
-                    ordered.forEachIndexed { i, d ->
+                ordered.groupBy { daySection(hourOf(it.dose.scheduledAt!!)) }.forEach { (section, items) ->
+                    DaySectionHeader(stringResource(section), items.size)
+                    items.forEach { d ->
                         val isOpen = d.dose.status in DoseStatus.OPEN
-                        TimelineDose(Format.time(d.dose.scheduledAt!!), Format.medTitle(d.medName, d.strength, d.strengthUnit),
-                            rowDetail(d, now, byId[d.dose.medicationId]), look(d, now), d.doseUnit,
-                            isFirst = i == 0, isLast = i == ordered.lastIndex,
-                            onClick = when {
-                                isOpen && editable -> ({ logFor = d })
-                                isEditable(d) -> ({ editFor = d })
-                                else -> ({ onOpenMed(d.dose.medicationId) })
-                            },
-                            onMore = if (isOpen) ({ menuFor = d }) else if (isEditable(d)) ({ editFor = d }) else null)
+                        val lk = look(d, now)
+                        val m = byId[d.dose.medicationId]
+                        val stock = m?.med?.takeIf { it.stockEnabled && it.stockQty != null }
+                        val open = when {
+                            isOpen && editable -> ({ logFor = d })
+                            isEditable(d) -> ({ editFor = d })
+                            else -> ({ onOpenMed(d.dose.medicationId) })
+                        }
+                        DoseCard(Format.time(d.dose.scheduledAt!!), Format.medTitle(d.medName, d.strength, d.strengthUnit),
+                            Format.amount(d.dose.amount, d.doseUnit),
+                            tag = Format.meal(d.mealInstruction) ?: statusTag(d, now),
+                            extra = stock?.let { stringResource(R.string.stock_left, Format.num(it.stockQty!!)) } ?: m?.let(::frequency),
+                            extraWarn = stock != null && stock.stockLowAt != null && stock.stockQty!! <= stock.stockLowAt,
+                            look = lk, doseUnit = d.doseUnit,
+                            onClick = open,
+                            // the button takes the dose when it is due; otherwise it opens the same choice as tapping the card
+                            onPrimary = if ((lk == DoseLook.Due || lk == DoseLook.Snoozed) && editable) ({ scope.launch { repo.take(listOf(d.dose.id), "today") }; Unit }) else open,
+                            onSnooze = if ((lk == DoseLook.Due || lk == DoseLook.Snoozed) && date == today) ({ scope.launch { repo.snooze(listOf(d.dose.id), 5) }; Unit }) else null,
+                            onMore = if (isOpen && editable) ({ menuFor = d }) else if (isEditable(d)) ({ editFor = d }) else null)
                     }
                 }
                 // As needed: PRN medicines, extra doses logged this day, and a way to log one more.
@@ -263,6 +276,17 @@ object CatchUp {
     @Volatile var afterMs = 30 * 60_000L
 }
 
+private fun hourOf(o: Long) = java.time.Instant.ofEpochMilli(o).atZone(java.time.ZoneId.systemDefault()).hour
+
+/** Tag above the name when there is no meal note: "Snoozed until 4:30 pm", "Alarm off", else nothing (the time chip says when). */
+@Composable
+private fun statusTag(d: DoseWithMed, now: Long): String? = when {
+    d.dose.status == DoseStatus.TAKEN -> stringResource(R.string.taken_at, Format.time(d.dose.actionAt ?: now))
+    d.dose.status == DoseStatus.SNOOZED -> stringResource(R.string.snoozed_until_time, Format.time(d.dose.fireAt ?: now))
+    isMuted(d) -> stringResource(R.string.alarm_muted)
+    else -> null
+}
+
 private fun frequency(m: com.medreminder.app.data.MedicationFull) = Format.scheduleSummary(m).substringBefore(" · ")
 
 private fun doseDetail(d: DoseWithMed) = listOfNotNull(d.dose.scheduledAt?.let(Format::time), Format.amount(d.dose.amount, d.doseUnit), Format.meal(d.mealInstruction)).joinToString(" · ")
@@ -276,19 +300,6 @@ private fun look(d: DoseWithMed, now: Long) = when {
     else -> DoseLook.Open
 }
 
-@Composable
-private fun rowDetail(d: DoseWithMed, now: Long, m: com.medreminder.app.data.MedicationFull?): String {
-    val base = listOfNotNull(Format.amount(d.dose.amount, d.doseUnit), Format.meal(d.mealInstruction) ?: m?.let(::frequency)).joinToString(" · ")
-    return when {
-        d.dose.status == DoseStatus.TAKEN -> stringResource(R.string.taken_at, Format.time(d.dose.actionAt ?: now))
-        d.dose.status == DoseStatus.SKIPPED -> stringResource(R.string.status_skipped) + " · " + base
-        d.dose.status == DoseStatus.MISSED -> stringResource(R.string.status_missed) + " · " + base
-        d.dose.status == DoseStatus.SNOOZED -> stringResource(R.string.snoozed_until_time, Format.time(d.dose.fireAt ?: now))
-        isDue(d, now) -> stringResource(R.string.status_due) + " · " + base
-        isMuted(d) -> stringResource(R.string.alarm_muted) + " · " + base
-        else -> base
-    }
-}
 
 /** "Log extra dose": pick any active medicine; it is recorded now and never counts against adherence. */
 @Composable
@@ -311,12 +322,15 @@ private fun ExtraDosePicker(meds: List<com.medreminder.app.data.MedicationFull>,
 private fun Header(p: ProfileEntity?, title: String, dateLine: String, onSwitch: () -> Unit, onOpenSettings: () -> Unit, onAdd: (() -> Unit)?) {
     val app = LocalContext.current.applicationContext as App
     val profiles by app.container.repo.observeProfiles().collectAsStateWithLifecycle(initialValue = emptyList())
-    TodayHeader(title, dateLine) {
-        // Several people or pets: show whose day this is, tap to switch.
-        if (p != null && profiles.size > 1) {
-            val (bg, _) = avatarColors(AppTheme.colors, profiles.indexOfFirst { it.id == p.id }.coerceAtLeast(0))
-            ProfilePill(selfLabel(p), avatarLabel(p), bg, onClick = onSwitch, photoId = p.id)
-        }
+    TodayHeader(title, dateLine, leading = p?.let { prof -> {
+        // Whose day this is: their photo (or initial). Tap to switch when there are several people or pets.
+        val (bg, fg) = avatarColors(AppTheme.colors, profiles.indexOfFirst { it.id == prof.id }.coerceAtLeast(0))
+        val c = AppTheme.colors
+        val switchDesc = stringResource(R.string.profile_switch, selfLabel(prof))
+        com.medreminder.app.ui.components.Avatar(avatarLabel(prof), bg, size = 48.dp, fg = fg, photoId = prof.id,
+            modifier = Modifier.border(2.dp, c.surface, androidx.compose.foundation.shape.CircleShape)
+                .then(if (profiles.size > 1) Modifier.clickable(onClick = onSwitch).semantics { contentDescription = switchDesc } else Modifier))
+    } }) {
         val scope = rememberCoroutineScope()
         val settings by app.container.settings.flow.collectAsStateWithLifecycle(initialValue = null)
         val on = settings?.soundOn != false

@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,9 +76,9 @@ fun WeekStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Un
     val first: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
     val start = selected.with(TemporalAdjusters.previousOrSame(first))
     var drag by remember { mutableFloatStateOf(0f) }
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
-        modifier.fillMaxWidth().softShadow(shape, 8.dp).background(c.surface, shape).padding(horizontal = 2.dp, vertical = Space[3]).pointerInput(selected) {
+        modifier.fillMaxWidth().padding(vertical = Space[1]).pointerInput(selected) {
             detectHorizontalDragGestures(
                 onDragStart = { drag = 0f },
                 onDragEnd = { if (drag > 120f) onSelect(selected.minusWeeks(1)) else if (drag < -120f) onSelect(selected.plusWeeks(1)) },
@@ -91,21 +92,28 @@ fun WeekStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Un
                 val d = start.plusDays(i)
                 val isSel = d == selected
                 val isToday = d == today
-                val tile = RoundedCornerShape(16.dp)
+                val tile = RoundedCornerShape(12.dp)
                 Column(
                     Modifier.weight(1f)
-                        .then(if (isSel) Modifier.softShadow(tile, 6.dp) else Modifier)
-                        .background(if (isSel) c.accent else c.surfaceSunken, tile)
+                        .softShadow(tile, if (isSel) 8.dp else 3.dp)
+                        .background(if (isSel) c.accent else c.surface, tile)
+                        .then(if (isSel) Modifier.border(2.dp, c.onAccent.copy(alpha = 0.55f), tile) else Modifier)
                         .selectable(isSel, role = Role.Tab, onClick = { onSelect(d) })
-                        .padding(vertical = 10.dp),
+                        .padding(top = 10.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = AppTheme.type.labelSm,
-                        color = if (isSel) c.onAccent else c.textMuted)
-                    Text(d.dayOfMonth.toString(), style = AppTheme.type.titleLg.copy(fontWeight = FontWeight.Bold),
-                        color = if (isSel) c.onAccent else if (d.isAfter(today)) c.textMuted else c.text)
-                    Box(Modifier.size(5.dp).background(if (isToday) (if (isSel) c.onAccent else c.accent) else Color.Transparent, CircleShape))
+                    Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = AppTheme.type.title,
+                        color = if (isSel) c.onAccent else c.text)
+                    // the date sits in its own circle; white on the selected day, like a pressed bead
+                    Box(
+                        Modifier.size(30.dp).background(if (isSel) c.surface else Color.Transparent, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(d.dayOfMonth.toString(), style = AppTheme.type.title.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isSel) c.accent else if (d.isAfter(today)) c.textMuted else c.text)
+                    }
+                    Box(Modifier.size(4.dp).background(if (isToday) (if (isSel) c.onAccent else c.accent) else Color.Transparent, CircleShape))
                 }
             }
         }
@@ -176,8 +184,8 @@ fun DoseItem(
         DoseLook.Skipped -> Triple(Icons.Rounded.Close, c.textMuted, c.surfaceSunken2)
         DoseLook.Missed -> Triple(Icons.Rounded.PriorityHigh, c.danger, c.surfaceSunken2)
         DoseLook.Snoozed -> Triple(Icons.Rounded.Snooze, c.accent, c.accentSoft)
-        DoseLook.Due -> Triple(Icons.Outlined.Medication, c.onAccent, c.accent)
-        else -> Triple(Icons.Outlined.Medication, c.textMuted, c.surfaceSunken)
+        DoseLook.Due -> Triple(com.medreminder.app.ui.components.MedIcons.Capsule, c.onAccent, c.accent)
+        else -> Triple(com.medreminder.app.ui.components.MedIcons.Capsule, c.textMuted, c.surfaceSunken)
     }
     Row(
         modifier.fillMaxWidth().heightIn(min = 64.dp)

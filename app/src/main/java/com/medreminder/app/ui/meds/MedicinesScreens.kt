@@ -94,7 +94,6 @@ fun MedicinesScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
     val meds by remember(profile?.id) { profile?.let { app.container.repo.observeMeds(it.id) } ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
     val c = AppTheme.colors
     Box(Modifier.fillMaxSize()) {
-    com.medreminder.app.ui.components.ScreenBackdrop()
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[6]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
@@ -104,7 +103,7 @@ fun MedicinesScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
             subtitle = meds?.let { stringResource(R.string.medicines_row_sub, active) })
         val list = meds ?: return@Column
         if (list.isEmpty()) {
-            EmptyState(Icons.Outlined.Medication, stringResource(R.string.empty_today_title), stringResource(R.string.empty_today_body),
+            EmptyState(com.medreminder.app.ui.components.MedIcons.Capsule, stringResource(R.string.empty_today_title), stringResource(R.string.empty_today_body),
                 actionLabel = stringResource(R.string.action_add_medicine), onAction = onAdd)
         } else {
             // Grouped like the Today tab thinks about them: on a schedule, as needed, paused.

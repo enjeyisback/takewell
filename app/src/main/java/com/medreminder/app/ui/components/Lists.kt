@@ -243,7 +243,7 @@ fun MedSummaryBanner(title: String, detail: String, onEdit: () -> Unit, modifier
         modifier.fillMaxWidth().background(c.surfaceSunken, RoundedCornerShape(Radius.lg)).padding(horizontal = Space[4], vertical = Space[3]),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconBadge(Icons.Outlined.Medication, c.accent, c.avatarBlue, size = 36.dp)
+        IconBadge(com.medreminder.app.ui.components.MedIcons.Capsule, c.accent, c.avatarBlue, size = 36.dp)
         Spacer(Modifier.width(Space[3]))
         Column(Modifier.weight(1f)) {
             Text(title, style = AppTheme.type.title, color = c.text)

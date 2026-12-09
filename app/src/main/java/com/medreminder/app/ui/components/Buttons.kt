@@ -122,11 +122,11 @@ fun AppIconButton(
 ) {
     val c = AppTheme.colors
     val (bg, fg, visual) = when (style) {
-        IconButtonStyle.Outlined -> Triple(c.surface, c.text, Size.iconButton)
+        IconButtonStyle.Outlined -> Triple(c.surface.copy(alpha = if (c.isDark) 0.7f else 0.8f), c.text, 44.dp)
         IconButtonStyle.Tonal -> Triple(c.surfaceSunken, c.accent, 36.dp)
         IconButtonStyle.Filled -> Triple(c.accent, c.onAccent, Size.navFab)
     }
-    val shape = if (style == IconButtonStyle.Outlined) RoundedCornerShape(Radius.md) else CircleShape
+    val shape = CircleShape
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     androidx.compose.foundation.layout.Box(
@@ -142,7 +142,6 @@ fun AppIconButton(
             interactionSource = interaction,
             border = when {
                 focused -> BorderStroke(2.dp, c.focus)
-                style == IconButtonStyle.Outlined -> BorderStroke(1.dp, c.border)
                 else -> null
             },
             shadowElevation = if (style == IconButtonStyle.Filled) 2.dp else 0.dp,

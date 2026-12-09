@@ -80,11 +80,22 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
     var photoMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val photoFailed = stringResource(R.string.photo_failed)
+    // Picked photo waits here until it is framed on the crop screen.
+    var cropping by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
-            if (!com.medreminder.app.ui.components.AvatarPhotos.save(context, p.id, uri))
-                android.widget.Toast.makeText(context, photoFailed, android.widget.Toast.LENGTH_LONG).show()
+            cropping = com.medreminder.app.ui.components.AvatarPhotos.decode(context, uri)
+            if (cropping == null) android.widget.Toast.makeText(context, photoFailed, android.widget.Toast.LENGTH_LONG).show()
         }
+    }
+    cropping?.let { bmp ->
+        com.medreminder.app.ui.components.PhotoCropDialog(bmp, onCancel = { cropping = null }, onSave = { l, t, side ->
+            cropping = null
+            scope.launch {
+                if (!com.medreminder.app.ui.components.AvatarPhotos.saveCrop(context, p.id, bmp, l, t, side))
+                    android.widget.Toast.makeText(context, photoFailed, android.widget.Toast.LENGTH_LONG).show()
+            }
+        })
     }
     val choose = { pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     if (photoMenu) {
@@ -110,7 +121,6 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
     val (bg, fg) = avatarColors(c, index)
 
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-    com.medreminder.app.ui.components.ScreenBackdrop()
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
@@ -127,7 +137,7 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
         ))
         GroupedList(rows = listOf({
             PersonRow(stringResource(R.string.medicines_title), stringResource(R.string.medicines_row_sub, meds.size),
-                avatar = { com.medreminder.app.ui.components.IconTile(Icons.Outlined.Medication, c.accent, c.accentSoft) }, onClick = onOpenMeds)
+                avatar = { com.medreminder.app.ui.components.IconTile(com.medreminder.app.ui.components.MedIcons.Capsule, c.accent, c.accentSoft) }, onClick = onOpenMeds)
         }))
 
         SectionHeader(stringResource(R.string.family_pets), actionLabel = stringResource(R.string.add_person), actionIcon = true, onAction = { adding = true })
@@ -166,7 +176,6 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
 @Composable
 private fun AddProfileDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
-    var kind by remember { mutableIntStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.add_person_title)) },
@@ -174,10 +183,9 @@ private fun AddProfileDialog(onDismiss: () -> Unit, onAdd: (String, String) -> U
             Column(verticalArrangement = Arrangement.spacedBy(Space[3])) {
                 AppTextField(name, { name = it }, stringResource(R.string.field_person_name), Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
-                ChoiceChips(listOf(stringResource(R.string.kind_person), stringResource(R.string.kind_pet)), { it == kind }, { kind = it })
             }
         },
-        confirmButton = { TextButton({ onAdd(name, if (kind == 1) "pet" else "person") }, enabled = name.isNotBlank()) { Text(stringResource(R.string.add)) } },
+        confirmButton = { TextButton({ onAdd(name, "person") }, enabled = name.isNotBlank()) { Text(stringResource(R.string.add)) } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

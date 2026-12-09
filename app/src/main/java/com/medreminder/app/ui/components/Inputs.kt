@@ -21,6 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -63,12 +68,29 @@ fun Stepper(
         IconButton(onClick = { onValueChange((value - step).coerceAtLeast(min)) }, enabled = value > min, colors = iconColors) {
             Icon(Icons.Rounded.Remove, stringResource(R.string.action_decrease))
         }
-        Text(
-            listOfNotNull(value.fmt(), unit).joinToString(" "),
-            style = AppTheme.type.title.copy(fontFeatureSettings = "tnum"),
-            color = c.text, textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 64.dp),
-        )
+        // The number itself is a field: tap it and type (e.g. 90 days) instead of pressing + ninety times.
+        var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(value.fmt()) }
+        var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(value) { if (!focused || text.toDoubleOrNull() != value) text = value.fmt() }
+        val typeHint = stringResource(R.string.stepper_type_value)
+        Row(Modifier.widthIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = text,
+                onValueChange = { t ->
+                    val clean = t.replace(',', '.').filter { it.isDigit() || it == '.' }.take(6)
+                    text = clean
+                    clean.toDoubleOrNull()?.let { onValueChange(it.coerceIn(min, max)) }
+                },
+                singleLine = true,
+                textStyle = AppTheme.type.title.copy(fontFeatureSettings = "tnum", color = c.text, textAlign = TextAlign.Center),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(c.accent),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                modifier = Modifier.width(androidx.compose.ui.unit.max(28.dp, (text.length * 11).dp))
+                    .onFocusChanged { f -> focused = f.isFocused; if (!f.isFocused) text = value.fmt() }
+                    .semantics { contentDescription = typeHint },
+            )
+            unit?.let { Text(" $it", style = AppTheme.type.title, color = c.text) }
+        }
         IconButton(onClick = { onValueChange((value + step).coerceAtMost(max)) }, enabled = value < max, colors = iconColors) {
             Icon(Icons.Rounded.Add, stringResource(R.string.action_increase))
         }

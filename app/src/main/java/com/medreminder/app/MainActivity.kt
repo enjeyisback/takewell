@@ -109,7 +109,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val me = repo.ensureSelf()
             val at = LocalTime.now().plusMinutes(minutes.toLong()).withSecond(0).withNano(0)
-            repo.createMedication(me.id, NewMedication("Test dose ${at}", 10.0, "mg", "tablet", "none", "daily", listOf(at to 1.0)))
+            val unit = intent.getStringExtra("seed_unit") ?: "tablet" // e.g. --es seed_unit ml
+            repo.createMedication(me.id, NewMedication("Test dose ${at}", 10.0, "mg", unit, "none", "daily", listOf(at to 1.0)))
         }
     }
 }
@@ -136,7 +137,10 @@ private fun AppRoot(openUpdates: Boolean, onUpdatesOpened: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(AppTheme.colors.bg)) {
-        NavHost(nav, startDestination = remember { start }, modifier = Modifier.weight(1f)) {
+      // One periwinkle wash behind every page, so all screens share the same look.
+      androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+        com.medreminder.app.ui.components.ScreenBackdrop()
+        NavHost(nav, startDestination = remember { start }, modifier = Modifier.fillMaxSize()) {
             composable(Routes.WELCOME) {
                 WelcomeScreen(onDone = {
                     scope.launch { app.container.settings.setOnboarded() }
@@ -160,6 +164,7 @@ private fun AppRoot(openUpdates: Boolean, onUpdatesOpened: () -> Unit) {
             composable(Routes.MED) { e -> val id = e.arguments?.getString("id")!!; MedicationDetailScreen(id, onBack = { nav.popBackStack() }, onEdit = { nav.navigate(Routes.edit(id)) }) }
             composable(Routes.EDIT) { e -> AddMedicationScreen(medId = e.arguments?.getString("id"), onDone = { nav.popBackStack() }) }
         }
+      }
         if (tab != null) AppBottomNav(selected = tab, onSelect = ::goTab)
     }
 }

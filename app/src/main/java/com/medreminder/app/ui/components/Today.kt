@@ -79,7 +79,7 @@ fun ReminderHeroCard(
                 Modifier.fillMaxWidth().background(c.surfaceSunken, RoundedCornerShape(Radius.md)).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconBadge(Icons.Outlined.Medication, c.accent, c.avatarBlue, size = 32.dp)
+                IconBadge(com.medreminder.app.ui.components.MedIcons.Capsule, c.accent, c.avatarBlue, size = 32.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(medTitle, style = AppTheme.type.label, color = c.text)
@@ -137,5 +137,5 @@ fun PageDots(page: Int, count: Int, modifier: Modifier = Modifier) {
 @Composable
 fun MascotPlaceholder() {
     val c = AppTheme.colors
-    IconBadge(Icons.Outlined.Medication, c.onAccent, c.accent, size = 44.dp)
+    IconBadge(com.medreminder.app.ui.components.MedIcons.Capsule, c.onAccent, c.accent, size = 44.dp)
 }

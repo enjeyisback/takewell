@@ -231,7 +231,7 @@ private fun DayLevel.colors(c: com.medreminder.app.ui.theme.AppColors): Pair<Col
 private fun DayDot(d: CalendarDay, isToday: Boolean, isSelected: Boolean, onClick: () -> Unit) {
     val c = AppTheme.colors
     val (bg, fg) = d.level.colors(c)
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
     Box(
         Modifier.padding(3.dp).fillMaxSize()
             .then(if (isSelected) Modifier.softShadow(shape, 6.dp) else Modifier)

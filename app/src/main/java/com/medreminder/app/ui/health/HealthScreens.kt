@@ -87,7 +87,6 @@ fun HealthScreen(onViewAll: (HealthKind) -> Unit) {
     val days = (6 downTo 0).map { today.minusDays(it.toLong()) }
 
     Box(Modifier.fillMaxSize()) {
-    com.medreminder.app.ui.components.ScreenBackdrop()
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),

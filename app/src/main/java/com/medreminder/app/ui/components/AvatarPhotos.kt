@@ -33,8 +33,15 @@ object AvatarPhotos {
     private fun file(context: Context, id: String) = File(dir(context), "$id.jpg")
 
     /** Copy the picked image in: centre-crop to a square, scale to [SIZE], save as JPEG. */
-    suspend fun save(context: Context, id: String, uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        val src = runCatching {
+    suspend fun save(context: Context, id: String, uri: Uri): Boolean {
+        val src = decode(context, uri) ?: return false
+        val side = minOf(src.width, src.height)
+        return saveCrop(context, id, src, (src.width - side) / 2, (src.height - side) / 2, side)
+    }
+
+    /** Load the picked image, downsampled to a workable size (the crop screen shows it). */
+    suspend fun decode(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
             if (Build.VERSION.SDK_INT >= 28) {
                 ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, info, _ ->
                     d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -44,9 +51,16 @@ object AvatarPhotos {
             } else {
                 context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
             }
-        }.getOrNull() ?: return@withContext false
-        val side = minOf(src.width, src.height)
-        val square = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+        }.getOrNull()
+    }
+
+    /** Save the square [left], [top], [side] (in [src] pixels) the person framed on the crop screen. */
+    suspend fun saveCrop(context: Context, id: String, src: Bitmap, left: Int, top: Int, side: Int): Boolean = withContext(Dispatchers.IO) {
+        val s = side.coerceIn(1, minOf(src.width, src.height))
+        val l = left.coerceIn(0, src.width - s)
+        val t = top.coerceIn(0, src.height - s)
+        val square = Bitmap.createBitmap(src, l, t, s, s)
+        val side = s
         val out = if (side > SIZE) Bitmap.createScaledBitmap(square, SIZE, SIZE, true) else square
         dir(context).mkdirs()
         file(context, id).outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 88, it) }
