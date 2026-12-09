@@ -37,10 +37,12 @@ class AppContainer(app: Application) {
     /** The profile whose medicines the tabs show (Today, Record, Medicines). Falls back to "Me". */
     @OptIn(ExperimentalCoroutinesApi::class)
     val activeProfile: StateFlow<ProfileEntity?> by lazy {
+        // Follows the whole profile table, so the screens update at once when a profile is renamed
+        // or a backup is imported (which replaces every profile, ids included): the chosen profile,
+        // else the self profile, else a fresh "Me".
         settings.flow.map { it.activeProfileId }.distinctUntilChanged().flatMapLatest { id ->
-            if (id == null) flow { emit(repo.ensureSelf()) }
-            else db.profiles().observe(id).map { it?.takeIf { p -> p.archivedAt == null } ?: repo.ensureSelf() }
-        }.stateIn(scope, SharingStarted.Eagerly, null)
+            db.profiles().observeAll().map { all -> all.firstOrNull { it.id == id } ?: all.firstOrNull { it.isSelf } ?: repo.ensureSelf() }
+        }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
     }
 }
 

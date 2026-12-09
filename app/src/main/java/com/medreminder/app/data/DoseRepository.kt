@@ -87,6 +87,13 @@ class DoseRepository(
             .also { profiles.insert(it) }
     }
 
+    /** Me tab: the person types their own name (or a family member's) in place of "Me". */
+    suspend fun renameProfile(id: String, name: String) = lock.withLock {
+        val clean = name.trim().take(40)
+        if (clean.isEmpty()) return@withLock
+        profiles.get(id)?.let { profiles.update(it.copy(name = clean, updatedAt = now())) }
+    }
+
     suspend fun createProfile(name: String, kind: String): String = lock.withLock {
         val t = now()
         id().also { profiles.insert(ProfileEntity(it, name.trim(), kind = kind, createdAt = t, updatedAt = t)) }

@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -286,7 +287,7 @@ fun StepHeader(step: Int, of: Int, onBack: () -> Unit, modifier: Modifier = Modi
 
 /** Care tab top: big avatar with a "+" badge, name, "4 active meds · 96% adherence". */
 @Composable
-fun ProfileHeader(name: String, stats: String, avatarLabel: String, avatarBg: Color, onAddPhoto: (() -> Unit)?, modifier: Modifier = Modifier, avatarFg: Color = AppTheme.colors.accent, photoId: String? = null) {
+fun ProfileHeader(name: String, stats: String, avatarLabel: String, avatarBg: Color, onAddPhoto: (() -> Unit)?, modifier: Modifier = Modifier, avatarFg: Color = AppTheme.colors.accent, photoId: String? = null, onEditName: (() -> Unit)? = null) {
     val c = AppTheme.colors
     val changePhoto = stringResource(R.string.action_change_photo)
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space[2])) {
@@ -299,7 +300,19 @@ fun ProfileHeader(name: String, stats: String, avatarLabel: String, avatarBg: Co
                 Icon(Icons.Rounded.PhotoCamera, null, tint = c.onAccent, modifier = Modifier.size(18.dp))
             }
         }
-        Text(name, style = AppTheme.type.headline, color = c.text)
+        // the name, with a pencil to change it
+        val editDesc = stringResource(R.string.edit_name)
+        Row(
+            Modifier.then(if (onEditName != null) Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onEditName)
+                .semantics(mergeDescendants = true) { contentDescription = "$name, $editDesc" } else Modifier).padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(name, style = AppTheme.type.headline, color = c.text)
+            if (onEditName != null) {
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Rounded.Edit, null, tint = c.accent, modifier = Modifier.size(20.dp))
+            }
+        }
         Text(stats, style = AppTheme.type.bodySm, color = c.textMuted)
     }
 }

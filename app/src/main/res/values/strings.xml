@@ -420,6 +420,9 @@
     </plurals>
     <string name="dose_more_short">More</string>
     <string name="status_planned">Planned</string>
+    <string name="edit_name">Edit name</string>
+    <string name="field_your_name">Name</string>
+    <string name="extra_dose_chip">Extra dose</string>
     <string name="stock_left">%1$s left</string>
     <string name="photo_crop_title">Move and scale</string>
     <string name="photo_crop_hint">Drag to move, pinch to zoom. The circle is how your photo will look.</string>

@@ -178,20 +178,21 @@ fun RecordScreen() {
         val dayPlan = if (day.isAfter(storedUntil)) plan.filter { it.second.localDate == day } else emptyList()
         if (dayPlan.isNotEmpty()) {
             Text(stringResource(R.string.preview_note), style = AppTheme.type.bodySm, color = AppTheme.colors.textMuted)
-            Column {
-                dayPlan.forEachIndexed { i, (m, o) ->
-                    com.medreminder.app.ui.today.TimelineDose(Format.time(o.at.toEpochMilli()), Format.medTitle(m.name, m.strength, m.strengthUnit),
-                        Format.amount(o.amount, m.doseUnit), com.medreminder.app.ui.today.DoseLook.Planned, m.doseUnit,
-                        isFirst = i == 0, isLast = i == dayPlan.lastIndex, onClick = null, onMore = null)
+            dayPlan.groupBy { com.medreminder.app.ui.today.daySection(hourOf(o = it.second.at.toEpochMilli())) }.forEach { (section, items) ->
+                com.medreminder.app.ui.today.DaySectionHeader(stringResource(section), items.size)
+                items.forEach { (m, o) ->
+                    com.medreminder.app.ui.today.DoseCard(Format.time(o.at.toEpochMilli()), Format.medTitle(m.name, m.strength, m.strengthUnit),
+                        Format.amount(o.amount, m.doseUnit), Format.meal(m.mealInstruction), null, false,
+                        com.medreminder.app.ui.today.DoseLook.Planned, m.doseUnit, onClick = null, onPrimary = null, onSnooze = null, onMore = null)
                 }
             }
         } else if (dayDoses.isEmpty()) {
             EmptyState(Icons.Outlined.EventBusy, stringResource(R.string.no_doses_day_title), stringResource(R.string.no_doses_day_body))
         } else {
             val ordered = dayDoses.sortedBy { it.dose.scheduledAt ?: it.dose.actionAt ?: 0L }
-            Column {
-                ordered.forEachIndexed { i, d -> DoseTimelineRow(d, now, isFirst = i == 0, isLast = i == ordered.lastIndex,
-                    onEdit = if (com.medreminder.app.ui.today.isEditable(d)) ({ editFor = d }) else null) }
+            ordered.groupBy { com.medreminder.app.ui.today.daySection(hourOf(it.dose.scheduledAt ?: it.dose.actionAt ?: now)) }.forEach { (section, items) ->
+                com.medreminder.app.ui.today.DaySectionHeader(stringResource(section), items.size)
+                items.forEach { d -> HistoryDoseCard(d, now, onEdit = if (com.medreminder.app.ui.today.isEditable(d)) ({ editFor = d }) else null) }
             }
         }
     }
@@ -220,26 +221,31 @@ fun DoseLogRow(d: DoseWithMed, now: Long, showMed: Boolean = true) {
     LogRow(title, subtitle, status)
 }
 
-/** A logged dose on the Progress timeline, same card as Today. */
+/** A logged dose on Progress: the same card as Today; tapping it (or its status button) opens the fix-a-mistake dialog. */
 @Composable
-private fun DoseTimelineRow(d: DoseWithMed, now: Long, isFirst: Boolean, isLast: Boolean, onEdit: (() -> Unit)?) {
-    val planned = d.dose.scheduledAt?.let(Format::time)
-    val amount = Format.amount(d.dose.amount, d.doseUnit)
-    val (look, detail) = when (d.dose.status) {
-        DoseStatus.TAKEN -> {
-            val at = d.dose.actionAt ?: now
-            val late = d.dose.scheduledAt?.let { (at - it) / 60_000 }?.takeIf { it >= LATE_MINUTES }
-            com.medreminder.app.ui.today.DoseLook.Taken to listOfNotNull(stringResource(R.string.taken_at, Format.time(at)),
-                late?.let { stringResource(R.string.late_by, Format.duration(it)) }).joinToString(" · ")
-        }
-        DoseStatus.SKIPPED -> com.medreminder.app.ui.today.DoseLook.Skipped to amount
-        DoseStatus.MISSED -> com.medreminder.app.ui.today.DoseLook.Missed to amount
-        DoseStatus.SNOOZED -> com.medreminder.app.ui.today.DoseLook.Snoozed to amount
-        else -> (if ((d.dose.scheduledAt ?: Long.MAX_VALUE) <= now) com.medreminder.app.ui.today.DoseLook.Due else com.medreminder.app.ui.today.DoseLook.Open) to amount
+private fun HistoryDoseCard(d: DoseWithMed, now: Long, onEdit: (() -> Unit)?) {
+    val look = when (d.dose.status) {
+        DoseStatus.TAKEN -> com.medreminder.app.ui.today.DoseLook.Taken
+        DoseStatus.SKIPPED -> com.medreminder.app.ui.today.DoseLook.Skipped
+        DoseStatus.MISSED -> com.medreminder.app.ui.today.DoseLook.Missed
+        DoseStatus.SNOOZED -> com.medreminder.app.ui.today.DoseLook.Snoozed
+        else -> if ((d.dose.scheduledAt ?: Long.MAX_VALUE) <= now) com.medreminder.app.ui.today.DoseLook.Due else com.medreminder.app.ui.today.DoseLook.Open
     }
-    com.medreminder.app.ui.today.TimelineDose(planned ?: Format.time(d.dose.actionAt ?: now), Format.medTitle(d.medName, d.strength, d.strengthUnit),
-        detail, look, d.doseUnit, isFirst, isLast, onClick = onEdit, onMore = onEdit)
+    // tag: when it was taken (and how late), otherwise the meal note
+    val tag = if (d.dose.status == DoseStatus.TAKEN) {
+        val at = d.dose.actionAt ?: now
+        val late = d.dose.scheduledAt?.let { (at - it) / 60_000 }?.takeIf { it >= LATE_MINUTES }
+        listOfNotNull(stringResource(R.string.taken_at, Format.time(at)), late?.let { stringResource(R.string.late_by, Format.duration(it)) }).joinToString(" · ")
+    } else Format.meal(d.mealInstruction)
+    com.medreminder.app.ui.today.DoseCard(
+        Format.time(d.dose.scheduledAt ?: d.dose.actionAt ?: now), Format.medTitle(d.medName, d.strength, d.strengthUnit),
+        Format.amount(d.dose.amount, d.doseUnit), tag,
+        extra = if (d.dose.kind != "scheduled") stringResource(R.string.extra_dose_chip) else null, extraWarn = false,
+        look = look, doseUnit = d.doseUnit, onClick = onEdit, onPrimary = onEdit, onSnooze = null, onMore = null,
+    )
 }
+
+private fun hourOf(o: Long) = java.time.Instant.ofEpochMilli(o).atZone(java.time.ZoneId.systemDefault()).hour
 
 /** A dose taken this many minutes after its slot shows as late. */
 private const val LATE_MINUTES = 30

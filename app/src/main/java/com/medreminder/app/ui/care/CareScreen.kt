@@ -113,6 +113,12 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
         )
     }
 
+    var renaming by remember { mutableStateOf(false) }
+    if (renaming) RenameDialog(p.name, onDismiss = { renaming = false }, onSave = { name ->
+        renaming = false
+        scope.launch { app.container.repo.renameProfile(p.id, name) }
+    })
+
     val activeCount = meds.count { it.med.status == "active" }
     val byDay = Adherence.byDay(history.map { DoseFact(LocalDate.parse(it.dose.localDate), it.dose.status, it.dose.kind == "scheduled", it.dose.scheduledAt) }, System.currentTimeMillis())
     val pct = Adherence.overall(byDay.filterKeys { !it.isBefore(today.minusDays(29)) }.values)
@@ -125,10 +131,11 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Space[4]).padding(bottom = Space[4]),
         verticalArrangement = Arrangement.spacedBy(Space[4]),
     ) {
-        ScreenHeader(stringResource(R.string.tab_me), actionIcon = Icons.Outlined.Settings, actionLabel = stringResource(R.string.settings_title), onAction = onOpenSettings)
+        ScreenHeader(p.name, actionIcon = Icons.Outlined.Settings, actionLabel = stringResource(R.string.settings_title), onAction = onOpenSettings)
         com.medreminder.app.ui.components.AppCard {
-            ProfileHeader(selfLabel(p), pluralStringResource(R.plurals.n_active_meds, activeCount, activeCount), avatarLabel(p), bg,
-                onAddPhoto = { if (com.medreminder.app.ui.components.AvatarPhotos.has(context, p.id)) photoMenu = true else choose() }, avatarFg = fg, photoId = p.id)
+            ProfileHeader(p.name, pluralStringResource(R.plurals.n_active_meds, activeCount, activeCount), avatarLabel(p), bg,
+                onAddPhoto = { if (com.medreminder.app.ui.components.AvatarPhotos.has(context, p.id)) photoMenu = true else choose() }, avatarFg = fg, photoId = p.id,
+                onEditName = { renaming = true })
         }
         com.medreminder.app.ui.components.StatTiles(listOf(
             com.medreminder.app.ui.components.Stat(activeCount.toString(), stringResource(R.string.stat_active), c.accent),
@@ -170,6 +177,23 @@ fun CareScreen(onOpenMeds: () -> Unit, onOpenSettings: () -> Unit, onSwitched: (
         title = { Text(stringResource(R.string.caregivers_soon_title)) },
         text = { Text(stringResource(R.string.caregivers_soon_body)) },
         confirmButton = { TextButton({ inviting = false }) { Text(stringResource(R.string.ok)) } },
+    )
+}
+
+/** Change the profile's name ("Me" -> "Nitin"). */
+@Composable
+private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    // the default "Me" starts empty so the person just types their name
+    var name by remember { mutableStateOf(if (current.equals("Me", true)) "" else current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_name)) },
+        text = {
+            AppTextField(name, { name = it.take(40) }, stringResource(R.string.field_your_name), Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+        },
+        confirmButton = { TextButton({ onSave(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
