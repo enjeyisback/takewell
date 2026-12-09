@@ -101,6 +101,11 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Debug only: `adb shell am start -n com.medreminder.app/.MainActivity --ei seed_alarm_in 2` adds a dose N minutes from now. */
+    override fun onResume() {
+        super.onResume()
+        (application as App).container.checkForUpdateOnOpen() // "Takewell x.y is available" banner on Today
+    }
+
     private fun debugSeed() {
         if (BuildConfig.DEBUG) intent.getIntExtra("catch_up_after_min", -1).takeIf { it >= 0 }?.let { com.medreminder.app.ui.today.CatchUp.afterMs = it * 60_000L }
         val minutes = intent.getIntExtra("seed_alarm_in", -1)
@@ -147,7 +152,8 @@ private fun AppRoot(openUpdates: Boolean, onUpdatesOpened: () -> Unit) {
                     nav.navigate(Routes.TODAY) { popUpTo(Routes.WELCOME) { inclusive = true } }
                 })
             }
-            composable(Routes.TODAY) { TodayScreen(onAddMedicine = { nav.navigate(Routes.ADD) }, onOpenMed = { nav.navigate(Routes.med(it)) }, onOpenSettings = { nav.navigate(Routes.SETTINGS) }) }
+            composable(Routes.TODAY) { TodayScreen(onAddMedicine = { nav.navigate(Routes.ADD) }, onOpenMed = { nav.navigate(Routes.med(it)) }, onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onOpenUpdates = { nav.navigate("${Routes.SETTINGS}?check=true") { launchSingleTop = true } }) }
             composable(Routes.RECORD) { RecordScreen() }
             composable(Routes.HEALTH) { HealthScreen(onViewAll = { nav.navigate("health/${it.key}") }) }
             composable("health/{kind}") { e -> HealthHistoryScreen(e.arguments?.getString("kind")!!, onBack = { nav.popBackStack() }) }

@@ -29,6 +29,27 @@ class AppContainer(app: Application) {
     val db: AppDatabase by lazy { AppDatabase.create(app) }
     val scheduler = AlarmScheduler(app) { db.doses() }
     val settings = SettingsStore(app)
+
+    /** A newer release found when the app came to the front (null = none, or not checked yet). */
+    val availableUpdate = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** The version whose banner the person closed; it stays hidden until an even newer one appears. */
+    var dismissedUpdate: String? = null
+    private var lastUpdateCheck = 0L
+
+    /**
+     * Called each time the app comes to the front. Asks GitHub for the latest release (one anonymous
+     * request, only when "Check automatically" is on), at most every 15 minutes.
+     */
+    fun checkForUpdateOnOpen() {
+        val t = System.currentTimeMillis()
+        if (t - lastUpdateCheck < 15 * 60_000L) return
+        lastUpdateCheck = t
+        scope.launch {
+            if (!settings.current().autoUpdate) return@launch
+            val rel = runCatching { com.medreminder.app.update.Updater.latest() }.getOrNull() ?: return@launch
+            availableUpdate.value = rel.version.takeIf { com.medreminder.app.update.Updater.isNewer(it) }
+        }
+    }
     /** Catch-up doses the user put off with "Later" in this run of the app; asked again next time it starts. */
     val catchUpLater: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
     val repo: DoseRepository by lazy { DoseRepository(db, scheduler, RefillNotifier(app)) }

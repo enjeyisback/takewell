@@ -21,7 +21,7 @@ A medicine reminder for Android that rings until you answer. No account, no ads,
 
 ## Privacy
 
-All data lives on the phone in a local database. The only network request is an optional daily check of this
+All data lives on the phone in a local database. The only network request is an optional check (when the app opens and once a day) of this
 repository's [releases](../../releases) for a newer version (Settings → App updates); it sends nothing about you or
 your medicines. Updates are installed only if they are signed with the same key as the installed app.
 

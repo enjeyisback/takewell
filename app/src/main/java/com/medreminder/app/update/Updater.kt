@@ -71,12 +71,29 @@ object Updater {
                 .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) } ?: return@withContext null
             Release(
                 version = json.optString("tag_name").removePrefix("v").removePrefix("V"),
-                notes = json.optString("body").trim(),
+                notes = readableNotes(json.optString("body")),
                 apkUrl = apk.getString("browser_download_url"),
                 apkSize = apk.optLong("size"),
                 pageUrl = json.optString("html_url"),
             )
         } catch (e: UpdateException) { throw e } catch (e: Exception) { throw UpdateException(UpdateException.Reason.Network, e) } finally { conn.disconnect() }
+    }
+
+    /**
+     * The release page text, made readable in the app: only the part before "### Install" (install
+     * steps and the SHA-256 / signing-key lines are for the website), headings dropped, **bold** and
+     * `code` marks removed, "- " bullets shown as "• ".
+     */
+    fun readableNotes(body: String): String {
+        val lines = body.replace("\r\n", "\n").lines()
+        val end = lines.indexOfFirst { it.trim().lowercase().let { l -> l.startsWith("### install") || l.startsWith("### verify") } }
+        return (if (end >= 0) lines.take(end) else lines)
+            .filterNot { it.trimStart().startsWith("#") }
+            .map { l ->
+                val t = l.replace("**", "").replace("`", "")
+                if (t.trimStart().startsWith("- ")) "• " + t.trimStart().removePrefix("- ") else t
+            }
+            .joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
     }
 
     /** "0.10.0" > "0.9.2"; missing parts count as 0; anything after '-' (pre-release) is ignored. */

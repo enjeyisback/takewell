@@ -55,6 +55,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -100,7 +105,7 @@ import kotlinx.coroutines.launch
  * Past days show what was logged; days beyond the stored window show a read-only plan.
  */
 @Composable
-fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSettings: () -> Unit) {
+fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSettings: () -> Unit, onOpenUpdates: () -> Unit = onOpenSettings) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val repo = app.container.repo
@@ -166,6 +171,11 @@ fun TodayScreen(onAddMedicine: () -> Unit, onOpenMed: (String) -> Unit, onOpenSe
             (when (date) { today.minusDays(1) -> stringResource(R.string.yesterday_cap) + " · "; today.plusDays(1) -> stringResource(R.string.tomorrow_cap) + " · "; else -> "" }) + date.format(java.time.format.DateTimeFormatter.ofPattern(if (kotlin.math.abs(date.toEpochDay() - today.toEpochDay()) == 1L) "EEE, MMM d" else "EEEE, MMM d", java.util.Locale.getDefault())),
             onSwitch = { switching = true }, onOpenSettings = onOpenSettings, onAdd = if (medCount != 0) onAddMedicine else null)
         if (switching) ProfileSwitcher(onDismiss = { switching = false })
+        val update by app.container.availableUpdate.collectAsStateWithLifecycle()
+        var hiddenUpdate by remember { mutableStateOf(app.container.dismissedUpdate) }
+        update?.takeIf { it != hiddenUpdate }?.let { v ->
+            UpdateBanner(v, onUpdate = onOpenUpdates, onDismiss = { app.container.dismissedUpdate = v; hiddenUpdate = v })
+        }
         WeekStrip(date, today, onSelect = { day = it.toString() })
         if (date != today) Text(stringResource(R.string.back_to_today), style = AppTheme.type.label, color = AppTheme.colors.accent,
             modifier = Modifier.clickable { day = today.toString() }.padding(vertical = Space[1]))
@@ -421,4 +431,29 @@ private fun Hero(
         snoozeLabel = stringResource(if (due) R.string.action_snooze_5 else R.string.action_skip),
         mascot = { MascotPlaceholder() },
     )
+}
+
+/** "Takewell 0.4.2 is available · Update · ✕" — shown on Today when the open-time check finds a newer release. */
+@Composable
+private fun UpdateBanner(version: String, onUpdate: () -> Unit, onDismiss: () -> Unit) {
+    val c = AppTheme.colors
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.heroStart, c.heroEnd)))
+            .clickable(onClick = onUpdate).padding(start = Space[4], top = Space[3], bottom = Space[3], end = Space[1]),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.SystemUpdate, null, tint = c.onHero, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(Space[3]))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.update_available_title, version), style = AppTheme.type.title, color = c.onHero)
+            Text(stringResource(R.string.update_banner_body), style = AppTheme.type.bodySm, color = c.onHero.copy(alpha = 0.85f))
+        }
+        Text(stringResource(R.string.update_banner_action), style = AppTheme.type.label, color = c.accent,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(c.surface).clickable(onClick = onUpdate).padding(horizontal = 14.dp, vertical = 8.dp))
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onDismiss).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Close, null, tint = c.onHero, modifier = Modifier.size(20.dp))
+        }
+    }
 }
